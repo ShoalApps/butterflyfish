@@ -52,6 +52,7 @@ New data can flow automatically; new screens need building.
 - `app.bsky.feed.getFeedSkeleton`
 - `app.bsky.feed.getLikes`
 - `app.bsky.feed.getListFeed`
+- `app.bsky.feed.getPostVersions`
 - `app.bsky.feed.getPosts`
 - `app.bsky.feed.getQuotes`
 - `app.bsky.feed.getRepostedBy`
@@ -247,6 +248,7 @@ New data can flow automatically; new screens need building.
 - `app.bsky.feed.defs#feedViewPost.reqId`
 - `app.bsky.feed.defs#postView.bookmarkCount`
 - `app.bsky.feed.defs#postView.debug`
+- `app.bsky.feed.defs#postView.editedAt`
 - `app.bsky.feed.defs#postView.indexedAt`
 - `app.bsky.feed.defs#postView.threadgate`
 - `app.bsky.feed.defs#reasonRepost.cid`
