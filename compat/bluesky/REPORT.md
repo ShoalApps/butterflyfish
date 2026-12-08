@@ -112,7 +112,6 @@ New data can flow automatically; new screens need building.
 - `app.bsky.unspecced.getAtmosphereApps`
 - `app.bsky.unspecced.getAtmosphereExploreArticleRecommendations`
 - `app.bsky.unspecced.getAtmosphereExploreTab`
-- `app.bsky.unspecced.getAtmosphereTimeline`
 - `app.bsky.unspecced.getAtmosphereTimelineV2`
 - `app.bsky.unspecced.getConfig`
 - `app.bsky.unspecced.getOnboardingSuggestedStarterPacks`
@@ -223,9 +222,6 @@ New data can flow automatically; new screens need building.
 - `app.bsky.unspecced.defs#threadItemNoUnauthenticated`
 - `app.bsky.unspecced.defs#threadItemNotFound`
 - `app.bsky.unspecced.defs#threadItemPost`
-- `app.bsky.unspecced.getAtmosphereTimeline#activityActorGroup`
-- `app.bsky.unspecced.getAtmosphereTimeline#activityItem`
-- `app.bsky.unspecced.getAtmosphereTimeline#activitySubjectGroup`
 - `app.bsky.unspecced.getAtmosphereTimelineV2#activityActorGroup`
 - `app.bsky.unspecced.getAtmosphereTimelineV2#activityItem`
 - `app.bsky.unspecced.getAtmosphereTimelineV2#activitySubjectGroup`
@@ -261,7 +257,46 @@ New data can flow automatically; new screens need building.
 
 ## Removed things
 
-None.
+- `app.bsky.unspecced.getAtmosphereTimeline`
+- `app.bsky.unspecced.getAtmosphereTimeline#activityActorGroup`
+- `app.bsky.unspecced.getAtmosphereTimeline#activityActorGroup.actor`
+- `app.bsky.unspecced.getAtmosphereTimeline#activityActorGroup.collection`
+- `app.bsky.unspecced.getAtmosphereTimeline#activityActorGroup.id`
+- `app.bsky.unspecced.getAtmosphereTimeline#activityActorGroup.indexedAt`
+- `app.bsky.unspecced.getAtmosphereTimeline#activityActorGroup.item`
+- `app.bsky.unspecced.getAtmosphereTimeline#activityActorGroup.uris`
+- `app.bsky.unspecced.getAtmosphereTimeline#activityGroupItem.collection`
+- `app.bsky.unspecced.getAtmosphereTimeline#activityGroupItem.record`
+- `app.bsky.unspecced.getAtmosphereTimeline#activityItem`
+- `app.bsky.unspecced.getAtmosphereTimeline#activityItem.bskyPostRef`
+- `app.bsky.unspecced.getAtmosphereTimeline#activityItem.collection`
+- `app.bsky.unspecced.getAtmosphereTimeline#activityItem.record`
+- `app.bsky.unspecced.getAtmosphereTimeline#activityItem.relatedActivity`
+- `app.bsky.unspecced.getAtmosphereTimeline#activityItem.view`
+- `app.bsky.unspecced.getAtmosphereTimeline#activityItem.viewBskyPost`
+- `app.bsky.unspecced.getAtmosphereTimeline#activityItem.viewerState`
+- `app.bsky.unspecced.getAtmosphereTimeline#activityRecord.cid`
+- `app.bsky.unspecced.getAtmosphereTimeline#activityRecord.indexedAt`
+- `app.bsky.unspecced.getAtmosphereTimeline#activityRecord.uri`
+- `app.bsky.unspecced.getAtmosphereTimeline#activityRelatedGroup.activities`
+- `app.bsky.unspecced.getAtmosphereTimeline#activityRelatedGroup.actors`
+- `app.bsky.unspecced.getAtmosphereTimeline#activityRelatedGroup.collection`
+- `app.bsky.unspecced.getAtmosphereTimeline#activitySubject.bskyPostRef`
+- `app.bsky.unspecced.getAtmosphereTimeline#activitySubject.uri`
+- `app.bsky.unspecced.getAtmosphereTimeline#activitySubject.view`
+- `app.bsky.unspecced.getAtmosphereTimeline#activitySubject.viewBskyPost`
+- `app.bsky.unspecced.getAtmosphereTimeline#activitySubject.viewerState`
+- `app.bsky.unspecced.getAtmosphereTimeline#activitySubjectGroup`
+- `app.bsky.unspecced.getAtmosphereTimeline#activitySubjectGroup.activities`
+- `app.bsky.unspecced.getAtmosphereTimeline#activitySubjectGroup.actors`
+- `app.bsky.unspecced.getAtmosphereTimeline#activitySubjectGroup.collection`
+- `app.bsky.unspecced.getAtmosphereTimeline#activitySubjectGroup.id`
+- `app.bsky.unspecced.getAtmosphereTimeline#activitySubjectGroup.indexedAt`
+- `app.bsky.unspecced.getAtmosphereTimeline#activitySubjectGroup.subject`
+- `app.bsky.unspecced.getAtmosphereTimeline#main.output.cursor`
+- `app.bsky.unspecced.getAtmosphereTimeline#main.output.feed`
+- `app.bsky.unspecced.getAtmosphereTimeline#main.parameters.cursor`
+- `app.bsky.unspecced.getAtmosphereTimeline#viewerState.subscribed`
 
 ## Removed supported things
 

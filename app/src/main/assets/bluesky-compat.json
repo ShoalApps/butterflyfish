@@ -1,6 +1,6 @@
 {
-  "date": "2026-12-03",
-  "upstreamCommit": "f6082330b0464dd6d30a0addd279396dc58de6ae",
+  "date": "2026-12-08",
+  "upstreamCommit": "7efcd999fe8fa2df447cc771b63c48c03a5e017d",
   "features": [
     {
       "id": "app.bsky.embed.external#view",
