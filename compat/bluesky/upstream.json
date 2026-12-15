@@ -1,11 +1,11 @@
 {
-  "date": "2026-12-08",
+  "date": "2026-12-15",
   "atproto": {
     "repo": "bluesky-social/atproto",
-    "commit": "7efcd999fe8fa2df447cc771b63c48c03a5e017d"
+    "commit": "1203daf786b83f59bea5967a85b6982d0331d722"
   },
   "social-app": {
     "repo": "bluesky-social/social-app",
-    "commit": "f8357829f7ee7e4797e45e8de9849b94f2ae2be6"
+    "commit": "ed89a3d14937bb87c99499414ee7c6f2f2863dbd"
   }
 }
