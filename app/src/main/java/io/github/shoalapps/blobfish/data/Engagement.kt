@@ -58,7 +58,7 @@ object Engagement {
     suspend fun toggleFollow(did: String, server: String?, create: suspend () -> String, delete: suspend (String) -> Unit) = toggle(follows, did, follow(did, server), create, delete)
 
     /** A different account sees its own likes and follows, not these. */
-    fun clear() { likes.clear(); reposts.clear(); follows.clear() }
+    fun clear() { likes.clear(); reposts.clear(); follows.clear(); PostFlags.clear() }
 
     /**
      * Shows a tap at once, sends it, and puts things back if it fails. Returns why it failed, for

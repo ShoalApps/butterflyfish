@@ -98,6 +98,12 @@ data class Post(
     /** Null means no quote (or a cache written before availability was recorded). */
     val quoteAvailability: QuoteAvailability? = null,
     val replyDisabled: Boolean = false,
+    /** You've saved it (a private bookmark). */
+    val bookmarked: Boolean = false,
+    /** You've muted notifications from its thread. */
+    val threadMuted: Boolean = false,
+    /** Its author doesn't allow quotes from you. */
+    val embeddingDisabled: Boolean = false,
 ) {
     val hasMedia get() = images.isNotEmpty() || media.isNotEmpty() || card != null
 }
