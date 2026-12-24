@@ -137,7 +137,19 @@ data class Profile(
 data class ThreadNode(val post: Post, val replies: List<ThreadNode>)
 data class Thread(val parents: List<Post>, val focus: ThreadNode)
 
-data class Notification(val reason: String, val author: Author, val subject: String?, val text: String?, val at: Instant?, val read: Boolean)
+data class Notification(
+    val reason: String,
+    val author: Author,
+    /** What it's about: your post that was liked, or replied to. */
+    val subject: String?,
+    val text: String?,
+    val at: Instant?,
+    val read: Boolean,
+    /** The like, follow or post that caused it. */
+    val uri: String? = null,
+    /** The new post itself, for replies, mentions, quotes and posts you asked to hear about. */
+    val post: Post? = null,
+)
 
 /** Your sign-in. [oauth] sessions came from Bluesky's sign-in page and sign each request (DPoP). */
 data class Session(val did: String, val handle: String, val access: String, val refresh: String, val pds: String, val oauth: Boolean = false, val tokenUrl: String? = null)
@@ -550,15 +562,7 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
         val o = call("GET", "app.bsky.notification.listNotifications", mapOf("limit" to "40", "cursor" to cursor, "reasons" to reasons.takeIf { it.isNotEmpty() }?.joinToString(MANY)),
             expectedOwner = owner)
         val items = (o["notifications"] as? JsonArray).orEmpty().mapNotNull { e ->
-            val n = e.obj ?: return@mapNotNull null
-            Notification(
-                reason = n.str("reason") ?: "",
-                author = parseAuthor(n["author"].obj ?: return@mapNotNull null) ?: return@mapNotNull null,
-                subject = n.str("reasonSubject") ?: n.str("uri"),
-                text = n["record"].obj.str("text"),
-                at = n.str("indexedAt")?.let { runCatching { Instant.parse(it) }.getOrNull() },
-                read = n["isRead"].bool == true,
-            )
+            e.obj?.let { NotificationRules.parse(it, ::parseAuthor, ::parsePost) }
         }
         return Page(items, o.str("cursor"))
     }

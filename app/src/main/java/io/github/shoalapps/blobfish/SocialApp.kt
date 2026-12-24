@@ -35,6 +35,7 @@ class SocialApp : Application(), SingletonImageLoader.Factory {
         io.github.shoalapps.blobfish.ui.XIdentity.init(this)
         io.github.shoalapps.blobfish.ui.XAccounts.init(this)
         Graph.offline.init()
+        Alerts.schedule(this)
         Graph.syncModeration()
         Graph.syncProfile()
     }
@@ -85,6 +86,7 @@ object Graph {
     /** Uses another signed-in Bluesky account, with its own picture and moderation settings. */
     fun switchAccount(key: String) {
         store.switchTo(key)
+        Alerts.clear(app)
         myAvatar = null
         syncModeration()
         syncProfile()
@@ -96,7 +98,7 @@ object Graph {
      */
     fun signOut(key: String) {
         store.removeAccount(key)
-        if (store.session.value == null) myAvatar = null
+        if (store.session.value == null) { myAvatar = null; Alerts.clear(app) }
         if (store.accounts.value.none { it.oauth }) io.github.shoalapps.blobfish.data.BskyOAuth.forgetKey()
     }
 
