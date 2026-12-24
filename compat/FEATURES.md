@@ -16,6 +16,14 @@ Use this alongside the [Bluesky lexicon report](bluesky/REPORT.md) and [X tracke
 | Media and live | Image and video playback, image viewer and data saver. | Cover GIFs, captions, alt text, live badges and supported embeds. | Audit uploads, GIFs, captions, autoplay, live video and Spaces. |
 | Platform-specific services | Separate Bluesky and X surfaces. | Track contact discovery, age assurance, account status and external integrations in the lexicon report. | Track Articles, monetisation, subscriptions, analytics and creator features. Mark official-app-only or entitlement-gated flows individually. |
 
+## RSS and Lemmy
+
+| Area | CuttleFeed today | Still to do |
+| --- | --- | --- |
+| RSS | RSS, Atom and JSON feeds, finding a website's feed, folders, a reader, stars, read marks, OPML import and export. All kept on the phone. | Background checks, notifications, search. |
+| Lemmy | API v3 (0.19, and 1.0 through its compatibility routes). Reading without an account, sign-in with two-factor codes, communities, sorting, comments, votes, saves, subscriptions and replies. | Verify with a live account. Writing posts, editing, inbox, reports, blocks, and API v4. |
+| Home | All mixes Bluesky, RSS and Lemmy subscriptions, newest first. X stays its own page. | Verify scrolling with many feeds. |
+
 ## Implementation order
 
 1. Make existing paths reliable. Cover pagination, retry, stale responses, action state, thread completeness and moderation before expanding the same surfaces.

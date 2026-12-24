@@ -42,7 +42,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -90,12 +89,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** The feeds saved in your account, and more to find. Pinned ones are the tabs on Home. */
+/** The feeds saved in your account, and more to find. Pinned ones are the tabs on Home. RSS and Lemmy are added here too. */
 @Composable
-fun FeedsScreen(nav: Nav, onBack: () -> Unit, onSignIn: () -> Unit) {
+fun FeedsScreen(nav: Nav, onBack: () -> Unit, onSignIn: () -> Unit, open: String? = null) {
     val signedIn = Graph.store.session.collectAsState().value != null
     // Signed out there's nothing of yours to show, so it opens on what there is to browse.
-    var tab by rememberSaveable { mutableStateOf(if (signedIn) 0 else 1) }
+    var tab by rememberSaveable { mutableStateOf(when { open == "rss" -> 2; open == "lemmy" -> 3; signedIn -> 0; else -> 1 }) }
     Scaffold(
         contentWindowInsets = WindowInsets(0),
         topBar = {
@@ -104,9 +103,11 @@ fun FeedsScreen(nav: Nav, onBack: () -> Unit, onSignIn: () -> Unit) {
                     title = { Text("Feeds") },
                     navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
                 )
-                PrimaryTabRow(selectedTabIndex = tab) {
+                androidx.compose.material3.PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 12.dp) {
                     Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("My feeds") })
                     Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Discover feeds") })
+                    Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("RSS") })
+                    Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text("Lemmy") })
                 }
             }
         },
@@ -114,6 +115,8 @@ fun FeedsScreen(nav: Nav, onBack: () -> Unit, onSignIn: () -> Unit) {
         Box(Modifier.padding(top = pad.calculateTopPadding())) {
             when {
                 tab == 1 -> DiscoverFeeds(nav, onSignIn)
+                tab == 2 -> RssManage(nav)
+                tab == 3 -> LemmyManage(nav)
                 signedIn -> MyFeeds(nav, onDiscover = { tab = 1 })
                 else -> Message("Sign in to save feeds and choose the tabs on Home.", "Sign in", onSignIn)
             }

@@ -67,6 +67,15 @@ object Graph {
     val offline by lazy { io.github.shoalapps.blobfish.data.OfflineStore(app) }
     val drafts by lazy { io.github.shoalapps.blobfish.data.Drafts(java.io.File(app.filesDir, "drafts")) }
     val atp by lazy { Atp(http, store) }
+    /** For websites and servers that aren't Bluesky's: the same connections, silent in offline mode. */
+    private val webHttp by lazy {
+        http.newBuilder().addInterceptor { chain ->
+            if (!offline.available()) throw io.github.shoalapps.blobfish.data.OfflineMessage("You're offline.")
+            chain.proceed(chain.request())
+        }.build()
+    }
+    val rss by lazy { io.github.shoalapps.blobfish.data.RssStore(java.io.File(app.filesDir, "rss"), fetch = io.github.shoalapps.blobfish.data.RssStore.fetcher(webHttp)) }
+    val lemmy by lazy { io.github.shoalapps.blobfish.data.Lemmy(webHttp) }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** Takes up accounts signed into in Shoal, when they've changed. */

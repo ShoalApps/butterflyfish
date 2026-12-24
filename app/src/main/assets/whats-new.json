@@ -1,5 +1,17 @@
 [
   {
+    "title": "RSS feeds",
+    "body": "Follow any website, blog, podcast or YouTube channel with a feed: Home → Feeds → RSS. Articles open in a clean reader with stars, a text size button and Next unread. Import and export lists (OPML) to move between apps."
+  },
+  {
+    "title": "Lemmy",
+    "body": "Browse Lemmy's communities without an account, or sign in to vote, save, subscribe and reply. Choose your server in Home → Feeds → Lemmy."
+  },
+  {
+    "title": "Everything on one Home",
+    "body": "Once you add RSS or Lemmy, Home gets buttons for All, Bluesky, RSS, Lemmy and X. All mixes Bluesky, RSS and your Lemmy subscriptions, newest first."
+  },
+  {
     "title": "Butterflyfish is now CuttleFeed",
     "body": "A new name and icon for the same app. Your accounts, drafts and settings are where you left them, and updates carry on as usual."
   },
