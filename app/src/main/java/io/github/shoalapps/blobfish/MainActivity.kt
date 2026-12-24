@@ -163,6 +163,7 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
             reply = { p -> replyTo = p; composing = true },
             people = { kind, actor -> navController.navigate("people/$kind/${Uri.encode(actor)}") },
             editProfile = { navController.navigate("editprofile") },
+            search = { q -> navController.navigate("search?q=${Uri.encode(q)}") },
         )
     }
     // bsky.app/profile/<handle> and bsky.app/profile/<handle>/post/<id> open inside the app.

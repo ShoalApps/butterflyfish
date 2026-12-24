@@ -66,6 +66,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -121,6 +123,8 @@ class Nav(
     val quote: (Post) -> Unit = {},
     /** "likes", "reposts" or "quotes" of a post, by its URI. */
     val engagement: (String, String) -> Unit = { _, _ -> },
+    /** Opens search with this already typed in. */
+    val search: (String) -> Unit = {},
 )
 
 fun toast(context: Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
@@ -354,7 +358,11 @@ fun AnchorPost(post: Post, nav: Nav, lineAbove: Boolean) {
     val signedIn = Graph.store.session.collectAsState().value != null
     val decision = remember(post, prefs, signedIn) { Moderation.decide(post, prefs, signedIn) }
     var revealed by remember(post.uri) { mutableStateOf(false) }
-    if (decision is Moderation.Decision.Hide) return
+    if (decision is Moderation.Decision.Hide) {
+        // The post this screen is about: say why it's gone rather than leave a gap above the replies.
+        if (prefs.relations.blocking(post.author)) Text("You've blocked this account", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
     Column(
         Modifier.fillMaxWidth()
             .drawBehind { if (lineAbove) drawRect(lineColor, Offset(36.dp.toPx() - 1.dp.toPx(), 0f), Size(2.dp.toPx(), 10.dp.toPx())) }
@@ -624,7 +632,7 @@ private fun Actions(post: Post, nav: Nav) {
     }
 }
 
-/** More actions for a post: hide it, or mute its author. Both are saved to your account. */
+/** More actions for a post: hide it, or mute, block or report. All are saved to your account. */
 @Composable
 private fun PostMenu(post: Post) {
     val context = LocalContext.current
@@ -661,6 +669,12 @@ private fun PostMenu(post: Post) {
             dismissButton = { TextButton(enabled = !deleting, onClick = { confirming = false }) { Text("Cancel") } },
         )
     }
+    // Blocking, reporting and muting are Bluesky's, and only make sense for other people.
+    val someoneElse = !io.github.shoalapps.blobfish.data.TwitterParse.isTwitter(post.uri) && session?.did != post.author.did
+    var blocking by remember(post.uri, owner) { mutableStateOf(false) }
+    var reporting by remember(post.uri, owner) { mutableStateOf(false) }
+    if (blocking && owner != null) BlockDialog(post.author, owner) { blocking = false }
+    if (reporting && owner != null) ReportDialog(post.author, post, owner) { reporting = false }
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, "More", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -680,18 +694,24 @@ private fun PostMenu(post: Post) {
                     }
                 },
             )
-            DropdownMenuItem(
+            if (someoneElse) DropdownMenuItem(
                 text = { Text("Mute @${post.author.handle}") },
                 leadingIcon = { Icon(Icons.AutoMirrored.Rounded.VolumeOff, null) },
                 onClick = {
                     open = false
                     if (!signedIn) { toast(context, "Sign in to mute accounts"); return@DropdownMenuItem }
-                    scope.launch {
-                        runCatching { Graph.atp.mute(post.author.did) }
-                            .onSuccess { toast(context, "Muted. Their posts are hidden behind a warning; unmute in Settings → Moderation") }
-                            .onFailure { toast(context, it.message ?: "Couldn't mute") }
-                    }
+                    owner?.let { changeMute(context, post.author, true, it) }
                 },
+            )
+            if (someoneElse) DropdownMenuItem(
+                text = { Text("Block @${post.author.handle}") },
+                leadingIcon = { Icon(Icons.Rounded.Block, null) },
+                onClick = { open = false; if (owner == null) toast(context, "Sign in to block accounts") else blocking = true },
+            )
+            if (someoneElse) DropdownMenuItem(
+                text = { Text("Report post") },
+                leadingIcon = { Icon(Icons.Rounded.Flag, null) },
+                onClick = { open = false; if (owner == null) toast(context, "Sign in to report posts") else reporting = true },
             )
         }
     }

@@ -73,7 +73,7 @@ class BlueskyParse(
             did, o.str("handle") ?: did, o.str("displayName"), o.str("avatar"),
             labels = labelsOf(o),
             muted = viewer?.get("muted")?.let { (it as? JsonPrimitive)?.content == "true" } == true,
-            blocking = viewer.str("blocking") != null,
+            blocking = viewer.str("blocking") != null || viewer?.get("blockingByList").obj != null,
             blockedBy = viewer?.get("blockedBy")?.let { (it as? JsonPrimitive)?.content == "true" } == true,
             following = recordState("app.bsky.graph.follow", did, viewer.str("following")) != null,
             verified = o["verification"].obj.str("verifiedStatus") == "valid",
@@ -82,6 +82,9 @@ class BlueskyParse(
             followedBy = viewer.str("followedBy") != null,
             followUri = recordState("app.bsky.graph.follow", did, viewer.str("following")),
             description = o.str("description")?.trim()?.takeIf { it.isNotEmpty() },
+            blockUri = viewer.str("blocking"),
+            blockingByList = viewer?.get("blockingByList").obj != null,
+            mutedByList = viewer?.get("mutedByList").obj != null,
         )
     }
 

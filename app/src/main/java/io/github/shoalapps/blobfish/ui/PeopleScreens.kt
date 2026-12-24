@@ -77,6 +77,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import io.github.shoalapps.blobfish.Graph
 import io.github.shoalapps.blobfish.data.Author
+import io.github.shoalapps.blobfish.data.knownFollowers
 import io.github.shoalapps.blobfish.data.Profile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -87,13 +88,21 @@ private enum class PeopleFilter(val label: String) { ALL("Everyone"), MUTUALS("M
 
 /**
  * Someone's followers ("followers") or the people they follow ("follows"), with a search box
- * and filters at the top. Each person shows their bio and how you're connected: whether they
+ * and filters at the top; or, for "known", just the followers you follow too. Each person shows
+ * their bio and how you're connected: whether they
  * follow you, whether you follow them, or both (mutuals).
  */
 @Composable
 fun PeopleScreen(kind: String, actor: String, nav: Nav, onBack: () -> Unit) {
-    val vm = viewModel(key = "$kind-$actor") {
-        PagedVm<Author> { c -> if (kind == "followers") Graph.atp.followers(actor, c) else Graph.atp.follows(actor, c) }
+    // Which followers you know depends on who you are, so each account has its own list.
+    val vm = viewModel(key = "$kind-$actor-${Graph.offline.owner()}") {
+        PagedVm<Author> { c ->
+            when (kind) {
+                "followers" -> Graph.atp.followers(actor, c)
+                "known" -> Graph.atp.knownFollowers(actor, c)
+                else -> Graph.atp.follows(actor, c)
+            }
+        }
     }
     val signedIn = Graph.store.session.collectAsState().value != null
     var query by rememberSaveable { mutableStateOf("") }
@@ -110,7 +119,7 @@ fun PeopleScreen(kind: String, actor: String, nav: Nav, onBack: () -> Unit) {
     // Mutuals and "not following back" depend on your follows, so the list updates when one changes.
     val follows = if (filter == PeopleFilter.MUTUALS || filter == PeopleFilter.NOT_BACK) vm.items.map(following) else null
     val shown = remember(vm.items, q, filter, follows) {
-        vm.items.filter { a ->
+        vm.items.distinctBy { it.did }.filter { a ->
             (q.isEmpty() || a.handle.lowercase().contains(q) || a.displayName.orEmpty().lowercase().contains(q) || a.description.orEmpty().lowercase().contains(q)) &&
                 when (filter) {
                     PeopleFilter.ALL -> true
@@ -127,7 +136,7 @@ fun PeopleScreen(kind: String, actor: String, nav: Nav, onBack: () -> Unit) {
         contentWindowInsets = WindowInsets(0),
         topBar = {
             TopAppBar(
-                title = { Text(if (kind == "followers") "Followers" else "Following") },
+                title = { Text(when (kind) { "followers" -> "Followers"; "known" -> "Followers you know"; else -> "Following" }) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
             )
         },
@@ -137,7 +146,7 @@ fun PeopleScreen(kind: String, actor: String, nav: Nav, onBack: () -> Unit) {
                 item(key = "search") {
                     OutlinedTextField(
                         query, { query = it },
-                        placeholder = { Text(if (kind == "followers") "Search followers" else "Search following") },
+                        placeholder = { Text(if (kind == "follows") "Search following" else "Search followers") },
                         leadingIcon = { Icon(Icons.Rounded.Search, null) },
                         trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, "Clear search") } },
                         singleLine = true,
@@ -165,7 +174,7 @@ fun PeopleScreen(kind: String, actor: String, nav: Nav, onBack: () -> Unit) {
                 when {
                     vm.loading -> item { CenterLoading() }
                     vm.error != null && vm.items.isEmpty() -> item { Message(vm.error!!, "Try again") { vm.refresh() } }
-                    vm.items.isEmpty() -> item { Message(if (kind == "followers") "No followers yet" else "Not following anyone yet") }
+                    vm.items.isEmpty() -> item { Message(when (kind) { "followers" -> "No followers yet"; "known" -> "No one you follow follows them"; else -> "Not following anyone yet" }) }
                     shown.isEmpty() && !vm.hasMore -> item { Message(if (q.isNotEmpty()) "No one matches \"${query.trim()}\"" else "No one here") }
                     else -> items(shown, key = { it.did }) { a ->
                         PersonCard(

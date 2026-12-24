@@ -47,6 +47,8 @@ object Moderation {
         val hideQuotePosts: Boolean = false,
         /** Labelers you subscribe to, besides Bluesky's own. */
         val labelers: List<String> = emptyList(),
+        /** What you've just done about accounts; not a preference, so it's never saved with them. */
+        @kotlinx.serialization.Transient val relations: Relations = Relations(),
     ) {
         fun rule(label: String): Rule {
             val canonical = canonical(label)
@@ -80,12 +82,12 @@ object Moderation {
     /** What to do with a post. [following] is whether you follow its author. */
     fun decide(post: Post, prefs: Prefs, signedIn: Boolean, now: Instant = Instant.now()): Decision {
         if (post.uri in prefs.hiddenPosts) return Decision.Hide("Post hidden by you")
-        if (post.author.blocking || post.author.blockedBy) return Decision.Hide("Blocked")
+        if (prefs.relations.blocking(post.author) || post.author.blockedBy) return Decision.Hide("Blocked")
         val labels = post.labels + post.author.labels
         if ("!hide" in labels) return Decision.Hide("Hidden by moderators")
         if ("!no-unauthenticated" in labels && !signedIn) return Decision.Hide("This account asked to be shown only to signed-in people")
         mutedWordIn(post, prefs, now)?.let { return Decision.Hide("Muted word: $it") }
-        if (post.author.muted) return Decision.Hide("Post by an account you muted")
+        if (prefs.relations.muted(post.author)) return Decision.Hide("Post by an account you muted")
 
         // Strictest rule among the post's own labels (they cover its pictures) and its author's.
         var worst: Decision = if ("!warn" in labels) Decision.Warn("Content warning") else Decision.Show

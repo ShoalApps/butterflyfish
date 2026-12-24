@@ -24,7 +24,9 @@ class FeedCache(val owner: String, val feed: String, private val namespace: Stri
         } else saved.items
         Page(items, saved.cursor)
     }.getOrNull()
-    fun write(items: List<FeedItem>, cursor: String?) {
+    fun write(shown: List<FeedItem>, cursor: String?) {
+        val relations = Graph.store.moderation.value.relations
+        val items = if (owner.startsWith("bluesky|")) shown.map { relations.applied(it) } else shown
         Graph.offline.remember("reading|$feed", json.parseToJsonElement(json.encodeToString(SavedFeed(items, cursor))).jsonObject, namespace)
     }
 }
