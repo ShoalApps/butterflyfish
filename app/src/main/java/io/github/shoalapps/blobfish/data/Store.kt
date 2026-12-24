@@ -36,6 +36,10 @@ data class Settings(
     val postTextSize: Int = 1,
     /** Android notifications for new Bluesky notifications (Alerts.kt). */
     val systemNotifications: Boolean = false,
+    /** How replies in a thread are ordered (see ThreadSort). */
+    val threadSort: String = "top",
+    /** Languages you've posted in lately, newest first, for the composer's list. */
+    val postLanguages: List<String> = emptyList(),
 ) {
     companion object {
         const val DEFAULT_SERVER = "https://bsky.social"

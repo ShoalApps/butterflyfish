@@ -181,13 +181,22 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
     val wide = LocalConfiguration.current.screenWidthDp >= 600
     var composing by remember { mutableStateOf(false) }
     var replyTo by remember { mutableStateOf<Post?>(null) }
+    var quoting by remember { mutableStateOf<Post?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val nav = remember {
         Nav(
             post = { uri -> navController.navigate("post/${Uri.encode(uri)}") },
             profile = { actor -> navController.navigate("profile/${Uri.encode(actor)}") },
             tag = { tag -> navController.navigate("search?q=${Uri.encode("#$tag")}") },
-            reply = { p -> replyTo = p; composing = true },
+            reply = { p -> replyTo = p; quoting = null; composing = true },
+            quote = { p ->
+                when {
+                    // X posts have no Bluesky record to quote.
+                    io.github.shoalapps.blobfish.data.TwitterParse.isTwitter(p.uri) -> Unit
+                    Graph.store.session.value == null -> io.github.shoalapps.blobfish.ui.toast(context, "Sign in to quote posts")
+                    else -> { replyTo = null; quoting = p; composing = true }
+                }
+            },
             people = { kind, actor -> navController.navigate("people/$kind/${Uri.encode(actor)}") },
             editProfile = { navController.navigate("editprofile") },
             engagement = { kind, uri -> navController.navigate("engagement/$kind/${Uri.encode(uri)}") },
@@ -316,7 +325,7 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
         }
         UpdatePrompt(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = if (!wide && isTab) 72.dp else 16.dp))
     }
-    if (composing) Composer(replyTo, nav) { composing = false; replyTo = null }
+    if (composing) Composer(replyTo, nav, quote = quoting) { composing = false; replyTo = null; quoting = null }
 }
 
 @Composable

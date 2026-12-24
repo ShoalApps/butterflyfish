@@ -68,18 +68,20 @@ object Engagement {
         val (next, step) = EngagementRules.tap(current)
         if (step == EngagementRules.Step.Wait) return null
         map[key] = next
+        // Switching account clears the map: a late answer then belongs to the other account.
+        fun stillMine() = map[key] === next
         return try {
             when (step) {
-                EngagementRules.Step.Create -> map[key] = next.copy(record = create())
+                EngagementRules.Step.Create -> { val record = create(); if (stillMine()) map[key] = next.copy(record = record) }
                 is EngagementRules.Step.Delete -> delete(step.record)
                 EngagementRules.Step.Wait -> Unit
             }
             null
         } catch (e: CancellationException) {
-            map[key] = current
+            if (stillMine()) map[key] = current
             throw e
         } catch (e: Exception) {
-            map[key] = current
+            if (stillMine()) map[key] = current
             e
         }
     }

@@ -157,7 +157,7 @@ internal fun PostSearchChips(vm: SearchVm) {
         FilterChip(selected = vm.latest, onClick = { vm.sortPosts(true) }, label = { Text("Latest") })
         filters.author?.let { ActiveFilter(if (it.startsWith("did:")) "From one account" else "From @$it") { vm.filterPosts(filters.copy(author = null)) } }
         if (filters.range != SearchRange.ANY) ActiveFilter(filters.range.label) { vm.filterPosts(filters.copy(range = SearchRange.ANY)) }
-        filters.language?.let { ActiveFilter(languageName(it)) { vm.filterPosts(filters.copy(language = null)) } }
+        filters.language?.let { ActiveFilter(searchLanguageName(it)) { vm.filterPosts(filters.copy(language = null)) } }
         FilterChip(selected = false, onClick = { choosing = true }, label = { Text("Filters") })
     }
     if (choosing) PostFilterSheet(filters, onDismiss = { choosing = false }) { choosing = false; vm.filterPosts(it) }
@@ -174,7 +174,7 @@ private fun ActiveFilter(label: String, onRemove: () -> Unit) {
 private val searchLanguages = listOf("ar", "bn", "ca", "cs", "da", "de", "el", "en", "es", "eu", "fa", "fi", "fr", "ga", "gl", "he",
     "hi", "hu", "id", "it", "ja", "ko", "ms", "nb", "nl", "pl", "pt", "ro", "ru", "sv", "ta", "te", "th", "tl", "tr", "uk", "ur", "vi", "zh")
 
-private fun languageName(code: String): String {
+private fun searchLanguageName(code: String): String {
     val own = java.util.Locale.getDefault()
     return java.util.Locale.forLanguageTag(code).getDisplayLanguage(own).replaceFirstChar { it.titlecase(own) }
 }
@@ -224,10 +224,10 @@ private fun PostFilterSheet(current: SearchFilters, onDismiss: () -> Unit, onApp
             Text("Language", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 16.dp))
             Box {
                 val chosen = language
-                OutlinedButton(onClick = { choosingLanguage = true }) { Text(if (chosen == null) "Any language" else languageName(chosen), localise = chosen == null) }
+                OutlinedButton(onClick = { choosingLanguage = true }) { Text(if (chosen == null) "Any language" else searchLanguageName(chosen), localise = chosen == null) }
                 DropdownMenu(expanded = choosingLanguage, onDismissRequest = { choosingLanguage = false }) {
                     DropdownMenuItem(text = { Text("Any language") }, onClick = { language = null; choosingLanguage = false })
-                    val languages = remember { searchLanguages.map { it to languageName(it) }.sortedBy { it.second.lowercase() } }
+                    val languages = remember { searchLanguages.map { it to searchLanguageName(it) }.sortedBy { it.second.lowercase() } }
                     languages.forEach { (code, name) ->
                         DropdownMenuItem(text = { Text(name, localise = false) }, onClick = { language = code; choosingLanguage = false })
                     }
