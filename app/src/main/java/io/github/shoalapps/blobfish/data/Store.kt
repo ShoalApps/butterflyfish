@@ -40,6 +40,11 @@ data class Settings(
     val threadSort: String = "top",
     /** Languages you've posted in lately, newest first, for the composer's list. */
     val postLanguages: List<String> = emptyList(),
+    /** What Home shows when you have more than Bluesky: "all", "bluesky", "rss" or "lemmy". */
+    val homeSource: String = "bluesky",
+    /** What Lemmy's list shows, and in what order. */
+    val lemmyListing: String = "All",
+    val lemmySort: String = "Active",
 ) {
     companion object {
         const val DEFAULT_SERVER = "https://bsky.social"
@@ -125,6 +130,16 @@ class Store(context: Context) {
         _settings.update(change)
         io.github.shoalapps.blobfish.Graph.offline.changed()
         prefs.edit().putString("settings", json.encodeToString(Settings.serializer(), _settings.value)).apply()
+    }
+
+    private val _lemmy = MutableStateFlow(prefs.getString("lemmy", null)?.let { runCatching { json.decodeFromString<LemmyAccount>(it) }.getOrNull() })
+    /** Your Lemmy server, and your account on it if you've signed in. Null until you add Lemmy. */
+    val lemmy: StateFlow<LemmyAccount?> = _lemmy
+
+    fun setLemmy(account: LemmyAccount?) {
+        _lemmy.value = account
+        LemmyVotes.clear()
+        prefs.edit().apply { if (account == null) remove("lemmy") else putString("lemmy", json.encodeToString(account)) }.apply()
     }
 
     private val _feedGeneration = MutableStateFlow(0)

@@ -129,6 +129,15 @@ class Nav(
     val search: (String) -> Unit = {},
     /** Previews a feed or list, by its at:// address. */
     val feed: (String) -> Unit = {},
+    /** An RSS article, by its key. */
+    val article: (String) -> Unit = {},
+    /** Everything from one RSS feed, by its address. */
+    val rssFeed: (String) -> Unit = {},
+    val lemmyPost: (Long) -> Unit = {},
+    /** A Lemmy community, as name@server. */
+    val lemmyCommunity: (String) -> Unit = {},
+    /** The Feeds screen, on one of its tabs: "rss" or "lemmy". */
+    val sources: (String) -> Unit = {},
 )
 
 fun toast(context: Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
@@ -762,7 +771,7 @@ private fun ContentCover(reason: String, modifier: Modifier = Modifier, media: B
 }
 
 @Composable
-private fun Action(icon: ImageVector, count: Int, active: Boolean, label: String, activeColor: Color = MaterialTheme.colorScheme.primary, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun Action(icon: ImageVector, count: Int, active: Boolean, label: String, activeColor: Color = MaterialTheme.colorScheme.primary, enabled: Boolean = true, onClick: () -> Unit) {
     val pop = remember { Animatable(1f) }
     LaunchedEffect(active) {
         if (active) { pop.animateTo(1.3f, tween(100)); pop.animateTo(1f, spring(dampingRatio = .35f, stiffness = 500f)) }

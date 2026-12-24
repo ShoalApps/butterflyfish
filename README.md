@@ -2,7 +2,7 @@
 
 *Formerly Blobfish.*
 
-A Material You client for Bluesky, with an X tab, part of [Cuttle Apps](https://shoalapps.github.io): open-source Android apps
+A Material You client for Bluesky, RSS and Lemmy, with an X tab, part of [Cuttle Apps](https://shoalapps.github.io): open-source Android apps
 that take on your wallpaper's colours.
 
 - Jetpack Compose and Material 3 Expressive: wallpaper colours, a navigation rail on big screens,
@@ -14,6 +14,9 @@ that take on your wallpaper's colours.
 - Find, preview, pin and reorder feeds; search with suggestions, trending topics and filters
 - Block, mute and report accounts, mute threads, and see followers you know
 - Unread badge, grouped notifications and optional phone notifications, checked on Bluesky directly
+- RSS, Atom and JSON feeds: add any website, read articles in a clean reader, star them, and import or export your list (OPML)
+- Lemmy: browse communities on any server without an account, or sign in to vote, save, subscribe and reply
+- One Home for all of it, newest first, or one source at a time
 - Pitch black theme and a post text size
 - mu-style formatting: fenced code blocks with syntax highlighting and `inline code`, alongside Bluesky's links, mentions and hashtags
 - Updates itself from GitHub releases (Android asks first)
@@ -28,8 +31,8 @@ Every push to `main` builds a signed release. Install `CuttleFeed.apk` from the 
 
 ## Privacy
 
-No servers, analytics or ads. The app talks to Bluesky (and your own PDS when signed in), X (x.com) if you use the X tab, and, once a day,
-asks GitHub whether there's a newer version. Your session is stored only on your phone.
+No servers, analytics or ads. The app talks to Bluesky (and your own PDS when signed in), X (x.com) if you use the X tab, the websites whose feeds you add, the Lemmy server you choose, and, once a day,
+asks GitHub whether there's a newer version. Your sessions, feeds and articles are stored only on your phone. Pictures in posts and articles come straight from wherever they're hosted.
 
 ## Licence
 

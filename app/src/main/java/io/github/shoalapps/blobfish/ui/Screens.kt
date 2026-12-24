@@ -144,6 +144,7 @@ import io.github.shoalapps.common.ui.SupportCard
 fun friendly(e: Throwable): String = when (e) {
     is AtpException -> e.message?.takeIf { it.isNotBlank() } ?: "Bluesky had a problem. Try again in a moment."
     is io.github.shoalapps.blobfish.data.OfflineMessage -> e.message ?: "You're offline."
+    is io.github.shoalapps.blobfish.data.FeedProblem, is io.github.shoalapps.blobfish.data.LemmyException -> e.message ?: "Something went wrong. Try again."
     is java.net.UnknownHostException, is java.net.ConnectException, is java.net.NoRouteToHostException -> "You're offline. Check your connection and try again."
     is java.net.SocketTimeoutException, is java.io.InterruptedIOException -> "Bluesky is taking too long to answer. Try again."
     is javax.net.ssl.SSLException -> "Couldn't make a secure connection. Check your connection (or your network's sign-in page) and try again."
@@ -262,14 +263,18 @@ fun <T> PagedList(
     }
 }
 
+/** Whether your settings leave this out of a feed altogether. */
+internal fun feedRowHidden(item: FeedItem, prefs: Moderation.Prefs, following: Boolean): Boolean =
+    // Reply, repost and quote options are for the Following timeline only, as in Bluesky's app.
+    (following && Moderation.hiddenInFeed(item, prefs)) ||
+        Moderation.decide(item.post, prefs, Graph.store.session.value != null) is Moderation.Decision.Hide ||
+        // Bluesky leaves these out of a fresh feed; one already on screen has to drop them itself.
+        item.repostedBy?.let(prefs.relations::hides) == true
+
 @Composable
 internal fun FeedRow(item: FeedItem, nav: Nav, following: Boolean = false) {
     val prefs = Graph.store.moderation.collectAsState().value
-    // Reply, repost and quote options are for the Following timeline only, as in Bluesky's app.
-    if (following && Moderation.hiddenInFeed(item, prefs)) return
-    if (Moderation.decide(item.post, prefs, Graph.store.session.value != null) is Moderation.Decision.Hide) return
-    // Bluesky leaves these out of a fresh feed; one already on screen has to drop them itself.
-    if (item.repostedBy?.let(prefs.relations::hides) == true) return
+    if (feedRowHidden(item, prefs, following)) return
     val parent = item.parent?.takeUnless {
         !TwitterParse.isTwitter(item.post.author.did) && Graph.store.settings.value.nsfwOnly && !Moderation.isNsfw(it)
     }
@@ -288,6 +293,7 @@ internal fun FeedRow(item: FeedItem, nav: Nav, following: Boolean = false) {
 
 @Composable
 fun HomeScreen(nav: Nav, onSearch: () -> Unit, onCompose: () -> Unit, onDrafts: () -> Unit, onFeeds: () -> Unit = {}) {
+    val source = homeSource()
     val session by Graph.store.session.collectAsState()
     val feedGeneration by Graph.store.feedGeneration.collectAsState()
     val settings by Graph.store.settings.collectAsState()
@@ -334,7 +340,8 @@ fun HomeScreen(nav: Nav, onSearch: () -> Unit, onCompose: () -> Unit, onDrafts: 
                         IconButton(onClick = onSearch) { Icon(Icons.Rounded.Search, "Search") }
                     },
                 )
-                if (homeFeeds.size > 1) {
+                SourceChips(source)
+                if (source == HomeSource.BLUESKY && homeFeeds.size > 1) {
                     androidx.compose.material3.PrimaryScrollableTabRow(selectedTabIndex = tab.coerceIn(0, homeFeeds.lastIndex), edgePadding = 12.dp) {
                         homeFeeds.forEachIndexed { i, f -> Tab(selected = tab == i, onClick = { selectTab(f) }, text = { Text(f.name, localise = f.kind == "hidden", maxLines = 1) }) }
                     }
@@ -342,13 +349,19 @@ fun HomeScreen(nav: Nav, onSearch: () -> Unit, onCompose: () -> Unit, onDrafts: 
             }
         },
         floatingActionButton = {
-            if (session != null) Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (session != null && (source == HomeSource.BLUESKY || source == HomeSource.ALL)) Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (hasDrafts) androidx.compose.material3.FilledTonalButton(onClick = onDrafts) { Text("Drafts") }
                 FloatingActionButton(onClick = onCompose) { Icon(Icons.Rounded.Edit, "New post") }
             }
         },
     ) { pad ->
         Box(Modifier.padding(top = pad.calculateTopPadding())) {
+            when (source) {
+                HomeSource.ALL -> { AllSourcesFeed(nav); return@Box }
+                HomeSource.RSS -> { RssList(nav, tab = "home"); return@Box }
+                HomeSource.LEMMY -> { LemmyHome(nav); return@Box }
+                HomeSource.BLUESKY -> Unit
+            }
             val f = homeFeeds[tab.coerceIn(0, homeFeeds.lastIndex)]
             if (f.kind == "hidden") {
                 HiddenFollowsFeed(hiddenFollows, owner, settings.appView, nav)
