@@ -38,6 +38,8 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.PersonAdd
@@ -719,34 +721,73 @@ private fun NotificationRow(n: Notification, nav: Nav) {
 class ThreadVm(private val uri: String) : ViewModel() {
     var thread by mutableStateOf<Thread?>(null); private set
     var error by mutableStateOf<String?>(null); private set
+    var refreshing by mutableStateOf(false); private set
     init { load() }
     fun load() {
+        if (refreshing) return
+        // The conversation stays on screen while a newer copy loads.
+        refreshing = thread != null
         error = null
         viewModelScope.launch {
-            // Twitter posts come from its website (XBridge); Bluesky's from Bluesky.
-            runCatching { if (TwitterParse.isTwitter(uri)) XBridge.thread(uri.removePrefix(TwitterParse.PREFIX)) else Graph.atp.thread(uri) }
-                .onSuccess { thread = it }.onFailure { error = friendly(it) }
+            try { fetch()
+            } catch (e: CancellationException) { throw e
+            } catch (e: Exception) { error = friendly(e) }
+            refreshing = false
+        }
+    }
+    // Twitter posts come from its website (XBridge); Bluesky's from Bluesky.
+    private suspend fun fetch() {
+        thread = if (TwitterParse.isTwitter(uri)) XBridge.thread(uri.removePrefix(TwitterParse.PREFIX)) else Graph.atp.thread(uri)
+    }
+    /** Shows a reply you've just sent. Bluesky takes a moment to add it to the thread, so this looks twice. */
+    internal suspend fun show(sent: SentPost) {
+        fun has(uri: String) = thread?.let { t -> t.parents.any { it.uri == uri } || io.github.shoalapps.blobfish.data.ThreadOrder.contains(t.focus, uri) } == true
+        if (sent.replyTo == null || !has(sent.replyTo)) return
+        for (wait in listOf(1_200L, 3_000L)) {
+            kotlinx.coroutines.delay(wait)
+            try { fetch()
+            } catch (e: CancellationException) { throw e
+            } catch (_: Exception) { /* Pulling to refresh says what's wrong; the reply itself was sent. */ }
+            if (has(sent.uri)) return
         }
     }
 }
 
 @Composable
 fun ThreadScreen(uri: String, nav: Nav, onBack: () -> Unit) {
-    val vm = viewModel(key = uri) { ThreadVm(uri) }
+    val session by Graph.store.session.collectAsState()
+    val settings by Graph.store.settings.collectAsState()
+    val owner = session?.let { it.did + "|" + it.pds }
+    val vm = viewModel(key = "$owner|$uri") { ThreadVm(uri) }
+    LaunchedEffect(vm) { SentPosts.latest.collect { vm.show(it) } }
+    // X's replies keep the order X gives them, as likes and dates are only part of it there.
+    val sortable = !TwitterParse.isTwitter(uri)
+    val sort = io.github.shoalapps.blobfish.data.ThreadSort.of(settings.threadSort)
+    val loaded = vm.thread
+    val me = session?.did
+    val t = remember(loaded, sort, sortable, me) {
+        if (loaded == null || !sortable) loaded
+        else loaded.copy(focus = io.github.shoalapps.blobfish.data.ThreadOrder.sort(loaded.focus, sort, io.github.shoalapps.blobfish.data.ThreadOrder.author(loaded), me))
+    }
     Scaffold(
         contentWindowInsets = WindowInsets(0),
-        topBar = { TopAppBar(title = { Text("Post") }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } }) },
+        topBar = { TopAppBar(title = { Text("Post") }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } }, actions = { if (sortable) ThreadSortMenu(sort) }) },
     ) { pad ->
-        LazyColumn(Modifier.fillMaxSize().padding(top = pad.calculateTopPadding()).wrapContentWidth().widthIn(max = 680.dp), contentPadding = PaddingValues(bottom = 96.dp)) {
-            val t = vm.thread
-            when {
-                vm.error != null -> item { Message(vm.error!!, "Try again") { vm.load() } }
-                t == null -> item { CenterLoading() }
-                else -> {
+        PullToRefreshBox(isRefreshing = vm.refreshing, onRefresh = { vm.load() }, modifier = Modifier.fillMaxSize().padding(top = pad.calculateTopPadding())) {
+            LazyColumn(Modifier.fillMaxSize().wrapContentWidth().widthIn(max = 680.dp), contentPadding = PaddingValues(bottom = 96.dp)) {
+                vm.error?.let { error -> item { Message(error, "Try again") { vm.load() } } }
+                if (t == null) {
+                    if (vm.error == null) item { CenterLoading() }
+                } else {
+                    t.above?.let { gap -> item { ThreadNote(gapText(gap)) } }
                     // The conversation above, joined by Bluesky's thread line down to the post.
-                    itemsIndexed(t.parents, key = { _, p -> p.uri }) { i, p -> PostCard(p, nav, lineAbove = i > 0, lineBelow = true) }
-                    item(key = t.focus.post.uri) { AnchorPost(t.focus.post, nav, lineAbove = t.parents.isNotEmpty()) }
+                    itemsIndexed(t.parents, key = { _, p -> p.uri }) { i, p -> ThreadPost(p, nav, lineAbove = i > 0, lineBelow = true) }
+                    item(key = t.focus.post.uri) {
+                        val note = hiddenNote(t.focus.post, joins = true)
+                        if (note != null) ThreadNote(note) else AnchorPost(t.focus.post, nav, lineAbove = t.parents.isNotEmpty())
+                    }
                     t.focus.replies.forEach { replies(it, nav, depth = 0, lineAbove = false) }
+                    replyGapTexts(t.focus.gaps).forEach { note -> item { ThreadNote(note) } }
                 }
             }
         }
@@ -759,13 +800,16 @@ fun ThreadScreen(uri: String, nav: Nav, onBack: () -> Unit) {
  */
 private fun LazyListScope.replies(n: ThreadNode, nav: Nav, depth: Int, lineAbove: Boolean) {
     val continues = n.replies.isNotEmpty() && depth < 6
+    val more = n.more || (n.replies.isNotEmpty() && !continues)
+    val indent = Modifier.padding(start = (depth * 28).dp)
     item(key = n.post.uri) {
-        Box(Modifier.padding(start = (depth * 28).dp)) {
-            PostCard(n.post, nav, lineAbove = lineAbove, lineBelow = continues)
+        Box(indent) {
+            ThreadPost(n.post, nav, lineAbove = lineAbove, lineBelow = continues, joins = continues || more || n.gaps.isNotEmpty())
         }
     }
-    if (!continues) return
-    n.replies.forEachIndexed { i, c -> replies(c, nav, if (i == 0) depth else depth + 1, lineAbove = i == 0) }
+    if (more) item { ContinueThread(indent) { nav.post(n.post.uri) } }
+    if (continues) n.replies.forEachIndexed { i, c -> replies(c, nav, if (i == 0) depth else depth + 1, lineAbove = i == 0) }
+    replyGapTexts(n.gaps).forEach { note -> item { ThreadNote(note, indent) } }
 }
 
 // ---------------- Profile ----------------
@@ -1139,14 +1183,14 @@ fun SignInScreen(onDone: () -> Unit, onBack: () -> Unit) {
 // ---------------- Composer ----------------
 
 /** A terminal flag keeps a pending debounce or disposal from restoring a discarded/sent draft. */
-private class ComposerDraft(private val owner: String, replyTo: Post?, selectedId: String?) {
+private class ComposerDraft(private val owner: String, replyTo: Post?, selectedId: String?, quote: Post? = null) {
     private val restored = runCatching {
         if (replyTo != null || selectedId != null)
             Graph.drafts.load(owner, replyTo?.uri, selectedId ?: LEGACY_DRAFT_ID)
         else null
     }
     val error = restored.exceptionOrNull()
-    var value by mutableStateOf((restored.getOrNull() ?: if (replyTo == null) Graph.drafts.newStandalone() else Draft(replyTo = replyTo.uri)).let { draft ->
+    var value by mutableStateOf((restored.getOrNull() ?: if (replyTo == null) Graph.drafts.newStandalone().copy(quote = quote?.let { io.github.shoalapps.blobfish.data.DraftQuote.from(it) }) else Draft(replyTo = replyTo.uri)).let { draft ->
         draft.copy(replyTarget = replyTo?.let {
             (draft.replyTarget ?: io.github.shoalapps.blobfish.data.DraftReply(it.cid, it.replyRoot?.uri, it.replyRoot?.cid))
                 .copy(parent = io.github.shoalapps.blobfish.data.DraftParent.from(it))
@@ -1165,9 +1209,9 @@ private class ComposerDraft(private val owner: String, replyTo: Post?, selectedI
     }
 }
 
-/** New post or reply, with a live preview of the formatting. */
+/** New post or reply, with a live preview of the formatting. [quote] starts a new post quoting it; a saved draft has its own. */
 @Composable
-fun Composer(replyTo: Post?, nav: Nav, draftId: String? = null, refreshReply: Boolean = false, onDismiss: () -> Unit) {
+fun Composer(replyTo: Post?, nav: Nav, draftId: String? = null, refreshReply: Boolean = false, quote: Post? = null, onDismiss: () -> Unit) {
     val session by Graph.store.session.collectAsState()
     val owner = session?.let { it.did + "|" + it.pds }
     val openedBy = remember { owner }
@@ -1175,16 +1219,16 @@ fun Composer(replyTo: Post?, nav: Nav, draftId: String? = null, refreshReply: Bo
         LaunchedEffect(owner) { onDismiss() }
         return
     }
-    androidx.compose.runtime.key(owner, replyTo?.uri, draftId) {
-        DraftComposer(owner, replyTo, nav, draftId, refreshReply, onDismiss)
+    androidx.compose.runtime.key(owner, replyTo?.uri, draftId, quote?.uri) {
+        DraftComposer(owner, replyTo, nav, draftId, refreshReply, quote, onDismiss)
     }
 }
 
 @Composable
-private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: String?, refreshReply: Boolean, onDismiss: () -> Unit) {
+private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: String?, refreshReply: Boolean, quoting: Post?, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val draft = remember { ComposerDraft(owner ?: "bluesky|signed-out", replyTo, draftId) }
+    val draft = remember { ComposerDraft(owner ?: "bluesky|signed-out", replyTo, draftId, quoting) }
     var parent by remember { mutableStateOf(replyTo) }
     var parentUnavailable by remember { mutableStateOf(false) }
     var postError by remember { mutableStateOf<String?>(null) }
@@ -1207,6 +1251,21 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
     }
     val text = draft.value.text
     val pictures = draft.value.pictures
+    val quote = draft.value.quote
+    val gate = draft.value.gate
+    // The draft holds the words; this adds the cursor, which choosing someone to mention needs.
+    var field by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(text, androidx.compose.ui.text.TextRange(text.length))) }
+    val mention = if (field.selection.collapsed) io.github.shoalapps.blobfish.data.MentionQuery.at(field.text, field.selection.end) else null
+    fun type(value: androidx.compose.ui.text.input.TextFieldValue) {
+        field = value
+        if (value.text != draft.value.text) draft.value = draft.value.copy(text = value.text)
+    }
+    val settings by Graph.store.settings.collectAsState()
+    val systemLanguage = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].toLanguageTag()
+    val appLanguage = AppLanguage.chosen(context).ifBlank { systemLanguage }
+    val langs = io.github.shoalapps.blobfish.data.PostLanguages.forPost(draft.value.langs, appLanguage)
+    var choosingGate by remember { mutableStateOf(false) }
+    var choosingLanguage by remember { mutableStateOf(false) }
     // Keep the saved strong references even when reopened from a freshly fetched post.
     val target = parent?.let { post ->
         draft.value.replyTarget?.let { saved ->
@@ -1263,7 +1322,7 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
         skipPartiallyExpanded = true,
         confirmValueChange = { !busy || it != androidx.compose.material3.SheetValue.Hidden },
     )) {
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp).imePadding()) {
+        Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
             if (!io.github.shoalapps.blobfish.data.BlueskyText.post.fitsBytes(text)) {
                 Text("This text takes up too much space. Shorten it to continue.", color = MaterialTheme.colorScheme.error)
             }
@@ -1273,7 +1332,7 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
                 Text("${limit - count}", color = if (!validText) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                 Button(
                     enabled = !busy && draft.error == null && owner != null && target?.replyDisabled != true &&
-                        (text.isNotBlank() || pictures.isNotEmpty()) && validText,
+                        draft.value.hasContent && validText,
                     onClick = {
                         busy = true
                         postError = null
@@ -1297,16 +1356,21 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
                                         }
                                     }
                                 }
+                                if (quote != null && Graph.offline.available()) Graph.atp.checkQuotable(quote.uri)
                                 val images = pictures.map { (uri, alt) ->
                                     val (blob, w, h) = uploadImage(context, android.net.Uri.parse(uri), 2000)
                                     io.github.shoalapps.blobfish.data.Atp.Attachment(blob, alt, w, h)
                                 }
                                 check(Graph.offline.owner() == owner) { "Your account changed. Reopen this draft to post it." }
-                                Graph.atp.post(text.trim(), target, images)
+                                Graph.atp.post(text.trim(), target, images,
+                                    quote = quote?.let { io.github.shoalapps.blobfish.data.Ref(it.uri, it.cid) }, langs = langs, gate = gate)
                             }
-                                .onSuccess {
+                                .onSuccess { uri ->
+                                    if (draft.value.langs.isNotEmpty()) Graph.store.updateSettings {
+                                        it.copy(postLanguages = io.github.shoalapps.blobfish.data.PostLanguages.remember(it.postLanguages, langs))
+                                    }
                                     runCatching { draft.sent() }.onFailure { toast(context, "Your post is saved to send, but the draft couldn't be removed.") }
-                                    toast(context, "Saved to send. Check saved actions for sync status.")
+                                    announceSent(uri, target?.uri)
                                     onDismiss()
                                 }
                                 .onFailure { postError = friendly(it) }
@@ -1317,11 +1381,15 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
                 ) { Text("Post") }
             }
             OutlinedTextField(
-                text, { draft.value = draft.value.copy(text = it) }, Modifier.fillMaxWidth().padding(top = 8.dp),
+                field, ::type, Modifier.fillMaxWidth().padding(top = 8.dp),
                 enabled = !busy && draft.error == null,
-                placeholder = { Text("What's up? Use ``` for code, **bold**, *italic*") },
+                placeholder = { Text("What's up? Use ` or ``` for code") },
                 minLines = 4,
             )
+            if (!busy) MentionSuggestions(mention) { found, person ->
+                val filled = io.github.shoalapps.blobfish.data.MentionQuery.fill(field.text, found, person.handle)
+                type(androidx.compose.ui.text.input.TextFieldValue(filled.text, androidx.compose.ui.text.TextRange(filled.cursor)))
+            }
             if (target?.replyDisabled == true) {
                 Text("Replies are restricted on this post. Your draft is still saved.", color = MaterialTheme.colorScheme.error)
             }
@@ -1342,11 +1410,21 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
                     }
                 }
             }
+            quote?.let { ComposerQuote(it, enabled = !busy) { draft.value = draft.value.copy(quote = null); save() } }
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(enabled = !busy && draft.error == null && pictures.size < 4, onClick = { pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
                     Icon(Icons.Rounded.Image, "Add pictures", tint = MaterialTheme.colorScheme.primary)
                 }
                 if (pictures.isNotEmpty()) Text("${pictures.size}/4", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Only the start of a conversation can say who may join it.
+                if (replyTo == null) IconButton(enabled = !busy && draft.error == null, onClick = { choosingGate = true }) {
+                    Icon(if (gate.open) Icons.Rounded.Public else Icons.Rounded.Lock, "Who can reply", tint = MaterialTheme.colorScheme.primary)
+                }
+                val languageLabel = AppLanguage.text("Post language") + ": " + langs.joinToString { languageName(it) }
+                TextButton(enabled = !busy && draft.error == null, onClick = { choosingLanguage = true },
+                    modifier = Modifier.semantics { contentDescription = languageLabel }) {
+                    Text(langs.joinToString(" ") { it.uppercase() }, localise = false)
+                }
                 Spacer(Modifier.weight(1f))
                 TextButton(enabled = !busy, onClick = {
                     runCatching { draft.discard() }
@@ -1354,6 +1432,12 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
                         .onFailure { toast(context, "Couldn't discard your draft. Please try again.") }
                 }) { Text("Discard draft") }
             }
+            if (replyTo == null && !gate.open) Column(Modifier.fillMaxWidth().clickable(enabled = !busy) { choosingGate = true }.padding(vertical = 8.dp)) {
+                gateSummary(gate).forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            if (choosingGate) GateDialog(gate, onChange = { draft.value = draft.value.copy(gate = it) }) { save(); choosingGate = false }
+            if (choosingLanguage) LanguageDialog(langs, appLanguage, settings.postLanguages,
+                onChange = { draft.value = draft.value.copy(langs = it) }) { save(); choosingLanguage = false }
             altFor?.let { i ->
                 androidx.compose.material3.AlertDialog(
                     onDismissRequest = { save(); altFor = null },

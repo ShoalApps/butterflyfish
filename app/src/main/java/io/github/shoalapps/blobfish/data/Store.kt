@@ -30,6 +30,10 @@ data class Settings(
     val server: String = DEFAULT_SERVER,
     /** The AppView that builds feeds, profiles and threads; blank for Bluesky's. */
     val appView: String = "",
+    /** How replies in a thread are ordered (see ThreadSort). */
+    val threadSort: String = "top",
+    /** Languages you've posted in lately, newest first, for the composer's list. */
+    val postLanguages: List<String> = emptyList(),
 ) {
     companion object {
         const val DEFAULT_SERVER = "https://bsky.social"

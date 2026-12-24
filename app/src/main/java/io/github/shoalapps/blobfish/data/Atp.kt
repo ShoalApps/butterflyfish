@@ -134,8 +134,10 @@ data class Profile(
     val followsYou: Boolean = false,
 )
 
-data class ThreadNode(val post: Post, val replies: List<ThreadNode>)
-data class Thread(val parents: List<Post>, val focus: ThreadNode)
+/** [gaps] are replies you can't see; [more] means the conversation goes on below what was loaded. */
+data class ThreadNode(val post: Post, val replies: List<ThreadNode>, val gaps: List<ThreadGap> = emptyList(), val more: Boolean = false)
+/** [above] is why the conversation starts partway, when the post before the first one can't be shown. */
+data class Thread(val parents: List<Post>, val focus: ThreadNode, val above: ThreadGap? = null)
 
 data class Notification(val reason: String, val author: Author, val subject: String?, val text: String?, val at: Instant?, val read: Boolean)
 
@@ -282,7 +284,8 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
                 return@withContext call(method, nsid, params, body, auth, retried = true, sendQueued = sendQueued, expectedOwner = expectedOwner, proxy = proxy)
             }
             if (!resp.isSuccessful) throw AtpException(resp.code, obj.str("message") ?: obj.str("error") ?: Transient.message(resp.code), obj.str("error"))
-            if (method == "GET") Graph.offline.remember(cacheKey, obj, namespace)
+            // Suggestions while typing would push saved feeds out of the offline copies, and are no use later.
+            if (method == "GET" && !nsid.endsWith("Typeahead")) Graph.offline.remember(cacheKey, obj, namespace)
             obj
         }
     }
@@ -517,23 +520,15 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
     suspend fun profile(actor: String): Profile = parseProfile(call("GET", "app.bsky.actor.getProfile", mapOf("actor" to actor)))
 
     suspend fun thread(uri: String): Thread {
-        val t = call("GET", "app.bsky.feed.getPostThread", mapOf("uri" to uri, "depth" to "6", "parentHeight" to "20"))["thread"].obj
+        val t = call("GET", "app.bsky.feed.getPostThread", mapOf("uri" to uri, "depth" to "$threadDepth", "parentHeight" to "20"))["thread"].obj
             ?: throw AtpException(404, "Post not found")
-        val parents = mutableListOf<Post>()
-        var p = t["parent"].obj
-        while (p != null && p["post"] != null) {
-            p["post"].obj?.let(::parsePost)?.let { parents.add(0, it) }
-            p = p["parent"].obj
-        }
-        return Thread(parents, parseNode(t) ?: throw AtpException(404, "Post not found"))
+        val parse = ThreadParse(threadDepth, ::parsePost)
+        return parse.thread(t) ?: throw AtpException(404,
+            if (parse.gap(t) == ThreadGap.BLOCKED) "You can't see this post because one of you has blocked the other" else "Post not found")
     }
 
-    private fun parseNode(o: JsonObject): ThreadNode? {
-        val post = o["post"].obj?.let(::parsePost) ?: return null
-        val replies = (o["replies"] as? JsonArray).orEmpty().mapNotNull { it.obj?.let(::parseNode) }
-            .sortedByDescending { it.post.likeCount }
-        return ThreadNode(post, replies)
-    }
+    /** Levels of replies loaded at once; "Continue this thread" opens the rest. */
+    private val threadDepth = 6
 
     suspend fun searchPosts(q: String, cursor: String? = null, latest: Boolean = false): Page<Post> {
         val o = call("GET", "app.bsky.feed.searchPosts", mapOf("q" to q, "limit" to "30", "cursor" to cursor, "sort" to if (latest) "latest" else "top"))
@@ -574,7 +569,11 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
 
     internal suspend fun sendSaved(write: SavedWrite) {
         if (Graph.offline.owner() != write.owner) throw AtpException(401, "Different account")
-        call("POST", write.endpoint, body = write.body, sendQueued = true, expectedOwner = write.owner)
+        try {
+            call("POST", write.endpoint, body = write.body, sendQueued = true, expectedOwner = write.owner)
+        } catch (e: AtpException) {
+            if (!alreadyApplied(write)) throw e
+        }
     }
 
     internal fun requireSession() = session ?: throw AtpException(401, "Sign in to do that")
@@ -708,7 +707,8 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
     /** A picture to attach: the uploaded blob, its alt text and size. */
     data class Attachment(val blob: JsonObject, val alt: String, val width: Int, val height: Int)
 
-    suspend fun post(text: String, replyTo: Post? = null, images: List<Attachment> = emptyList()): String {
+    suspend fun post(text: String, replyTo: Post? = null, images: List<Attachment> = emptyList(),
+        quote: Ref? = null, langs: List<String> = emptyList(), gate: PostGate? = null): String {
         check(replyTo?.replyDisabled != true) { "Replies are restricted on this post" }
         val facets = RichText.detect(text).mapNotNull { f ->
             val feature = when (f.kind) {
@@ -728,23 +728,13 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
                 putJsonArray("features") { add(feature) }
             }
         }
-        return createRecord("app.bsky.feed.post", buildJsonObject {
+        return createPost(buildJsonObject {
             put("\$type", "app.bsky.feed.post")
             put("text", text)
             put("createdAt", now())
             if (facets.isNotEmpty()) put("facets", JsonArray(facets))
-            if (images.isNotEmpty()) putJsonObject("embed") {
-                put("\$type", "app.bsky.embed.images")
-                putJsonArray("images") {
-                    images.forEach { a ->
-                        add(buildJsonObject {
-                            put("image", a.blob)
-                            put("alt", a.alt)
-                            putJsonObject("aspectRatio") { put("width", a.width); put("height", a.height) }
-                        })
-                    }
-                }
-            }
+            if (langs.isNotEmpty()) put("langs", JsonArray(langs.map { JsonPrimitive(it) }))
+            PostRecords.embed(images, quote)?.let { put("embed", it) }
             if (replyTo != null) {
                 val root = replyTo.replyRoot ?: Ref(replyTo.uri, replyTo.cid)
                 putJsonObject("reply") {
@@ -752,7 +742,8 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
                     put("parent", subject(replyTo))
                 }
             }
-        })
+        // Limits belong to the start of a conversation, never to a reply.
+        }, gate.takeIf { replyTo == null })
     }
 
     // ---- Parsing ----

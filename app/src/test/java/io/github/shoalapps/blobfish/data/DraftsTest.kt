@@ -359,4 +359,38 @@ class DraftsTest {
         assertEquals(waiting, store().list("a").single().draft)
     }
 
+    @Test fun aQuoteAloneIsWorthKeepingAndComesBackWithItsChoices() {
+        val drafts = store()
+        val quote = DraftQuote("at://did:plc:fish/app.bsky.feed.post/one", "quote-cid", "fish.example", "Little fish", "Original 🐟", media = true)
+        val draft = drafts.newStandalone().copy(quote = quote, gate = PostGate(followers = true, quotes = false), langs = listOf("cy", "en"))
+        drafts.save("a", draft)
+        assertEquals(draft, store().load("a", null, draft.id))
+        assertEquals(draft, store().list("a").single().draft)
+        // With the quote taken off there is nothing left to keep, whatever was chosen for replies.
+        drafts.save("a", draft.copy(quote = null))
+        assertTrue(store().list("a").isEmpty())
+        assertTrue(directory.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test fun draftsFromBeforeQuotesHaveNoneAndLetEveryoneReply() {
+        val drafts = store()
+        val draft = drafts.newStandalone().copy(text = "Old")
+        drafts.save("a", draft)
+        val file = directory.walkTopDown().first { it.name == "draft.json" }
+        file.writeText("""{"text":"Old","replyTo":null,"pictures":[],"replyTarget":null,"id":"${draft.id}","savedAt":5}""")
+        val restored = store().list("a").single().draft
+        assertEquals(draft, restored)
+        assertNull(restored.quote)
+        assertTrue(restored.gate.open)
+        assertTrue(restored.langs.isEmpty())
+    }
+
+    @Test fun aBrokenQuoteIsReportedRatherThanPostedWithoutIt() {
+        val drafts = store()
+        val draft = drafts.newStandalone().copy(text = "Look at this")
+        drafts.save("a", draft)
+        val file = directory.walkTopDown().first { it.name == "draft.json" }
+        file.writeText("""{"text":"Look at this","id":"${draft.id}","quote":{"uri":"at://one","cid":"","authorHandle":"a"}}""")
+        assertThrows(Exception::class.java) { store().load("a", null, draft.id) }
+    }
 }

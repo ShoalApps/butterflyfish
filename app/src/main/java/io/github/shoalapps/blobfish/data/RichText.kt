@@ -149,15 +149,54 @@ object RichText {
     // ---- Finding facets when posting ----
 
     private val urlRegex = Regex("""https?://[^\s<>"]+[^\s<>".,;:!?)\]]""")
+    // A domain on its own, such as example.com/page. Nothing that could join it to a longer word,
+    // email address, handle or file path may touch either end.
+    private val domainRegex = Regex("""(?<![\p{L}\p{N}_@./\\#$%\&=+~\-])((?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+)([a-zA-Z]{2,})(?!\.?[\p{L}\p{N}_@+\-])(:\d{2,5}(?=/))?([/?#][^\s<>"]*)?""")
+    /** Endings that are hardly ever anything but a web address. */
+    private val domains = ("com org net edu gov io co app dev social ai tv fm gg xyz online site store shop blog news live studio " +
+        "wiki cloud tech page link club media world design space fun info art games chat eu uk au nz ca ie de fr nl es pt " +
+        "se dk fi cz sk ch jp kr cn tw hk sg br mx ar cl ru ua tr gr hu ro bg hr si lt lv ee il za ng ke").split(' ').toSet()
+    /** Real endings that are just as often a file name (main.rs) or a missing space (yes.no), so they need more to go on. */
+    private val unsure = ("it in is me so to no at be us my do as am by la ly id tk " +
+        "rs py sh md zip mov pl cc ps ml mk pm int name pro").split(' ').toSet()
+    /** Programming things that only look like sites. */
+    private val notDomains = setOf("asp.net", "vb.net", "ado.net", "ml.net")
+
+    private fun domainLink(m: MatchResult): Found? {
+        val (labels, ending) = m.destructured
+        val host = labels + ending
+        val path = m.groupValues[4]
+        val names = labels.dropLast(1).split('.')
+        val tld = ending.lowercase()
+        // "the end.In fact": a capital after the dot starts a sentence, unless it's all in capitals.
+        if (ending != tld && host != host.uppercase()) return null
+        if (host.lowercase() in notDomains || names.last().none { it.isLetter() }) return null
+        val sure = tld in domains || (tld in unsure && (path.startsWith("/") || names.first().equals("www", ignoreCase = true)))
+        if (!sure) return null
+        var end = m.range.last + 1
+        // Punctuation after the address belongs to the sentence; a bracket only when it isn't a pair.
+        while (path.isNotEmpty() && end > m.groups[4]!!.range.first) {
+            val url = m.value.substring(0, end - m.range.first)
+            if (url.last() in ".,;:!?'\u201D\u2019]*`" || (url.last() == ')' && url.count { it == '(' } < url.count { it == ')' })) end-- else break
+        }
+        return Found(m.range.first, end, Facet.Kind.LINK, "https://" + m.value.substring(0, end - m.range.first))
+    }
+
     private val mentionRegex = Regex("""(?<![\w@])@([a-zA-Z0-9][a-zA-Z0-9.-]*\.[a-zA-Z]{2,})""")
     private val tagRegex = Regex("""(?<![\w#])#([\p{L}\p{N}_]*[\p{L}_][\p{L}\p{N}_]*)""")
 
-    /** Links, @handles and #tags in a draft, as character ranges (handles still need resolving to DIDs). */
+    /** Links (with or without https://), @handles and #tags in a draft, as character ranges (handles still need resolving to DIDs). */
     data class Found(val start: Int, val end: Int, val kind: Facet.Kind, val value: String)
 
     fun detect(text: String): List<Found> {
         val out = mutableListOf<Found>()
         urlRegex.findAll(text).forEach { out += Found(it.range.first, it.range.last + 1, Facet.Kind.LINK, it.value) }
+        // Only full addresses inside code are linked: a link there stops the code being shown as code.
+        val inCode = code.findAll(text).map { it.range }.toList()
+        domainRegex.findAll(text).forEach { m ->
+            if (inCode.any { m.range.first in it } || out.any { it.start <= m.range.last && it.end > m.range.first }) return@forEach
+            domainLink(m)?.let { out += it }
+        }
         mentionRegex.findAll(text).forEach { m ->
             if (out.none { it.start <= m.range.first && it.end > m.range.first }) {
                 out += Found(m.range.first, m.range.last + 1, Facet.Kind.MENTION, m.groupValues[1])
