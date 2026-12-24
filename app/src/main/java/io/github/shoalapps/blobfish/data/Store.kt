@@ -30,6 +30,12 @@ data class Settings(
     val server: String = DEFAULT_SERVER,
     /** The AppView that builds feeds, profiles and threads; blank for Bluesky's. */
     val appView: String = "",
+    /** Dark theme in true black, for OLED screens. */
+    val pitchBlack: Boolean = false,
+    /** Post text: 0 = small, 1 = default, 2 = large, 3 = extra large; on top of Android's font size. */
+    val postTextSize: Int = 1,
+    /** Android notifications for new Bluesky notifications (Alerts.kt). */
+    val systemNotifications: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_SERVER = "https://bsky.social"

@@ -1373,7 +1373,7 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
             }
             if (text.isNotBlank()) {
                 Text("Preview", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
-                RichTextView(text, emptyList(), nav)
+                RichTextView(text, emptyList(), nav, scale = postTextScale())
             }
         }
     }
@@ -1497,10 +1497,27 @@ fun SettingsScreen(onBack: () -> Unit, onSignIn: () -> Unit, onModeration: () ->
                                 }
                             }
                         }
+                row { sh -> Toggle("Pitch black", "Use true black in the dark theme", s.pitchBlack, sh) { v -> store.updateSettings { it.copy(pitchBlack = v) } } }
                     }
                 }
                 if (android.os.Build.VERSION.SDK_INT >= 31) {
                     row { sh -> Toggle("Dynamic colour", "Match colours to your wallpaper", s.dynamicColor, sh) { v -> store.updateSettings { it.copy(dynamicColor = v) } } }
+                }
+                row { sh ->
+                    Surface(shape = sh.shape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text("Post text size", style = MaterialTheme.typography.bodyLarge)
+                            Text("On top of Android's own font size", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
+                            val sizes = listOf("Small", "Default", "Large", "Extra large")
+                            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                                sizes.forEachIndexed { i, l ->
+                                    SegmentedButton(selected = s.postTextSize == i, onClick = { store.updateSettings { it.copy(postTextSize = i) } }, shape = SegmentedButtonDefaults.itemShape(i, sizes.size)) { Text(l) }
+                                }
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            RichTextView(AppLanguage.text("Posts will look like this."), emptyList(), nav = remember { Nav(post = {}, profile = {}, tag = {}, reply = {}) }, scale = postTextScale())
+                        }
+                    }
                 }
             }
             group("Posts") {

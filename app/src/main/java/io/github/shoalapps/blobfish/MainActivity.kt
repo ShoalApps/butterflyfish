@@ -230,7 +230,8 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
                 contentWindowInsets = WindowInsets(0),
                 bottomBar = {
                     if (!wide && isTab) {
-                        ShortNavigationBar {
+                        // On pitch black, the bar joins the screen and the system's own bar below it.
+                        ShortNavigationBar(containerColor = if (MaterialTheme.colorScheme.surface == androidx.compose.ui.graphics.Color.Black) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer) {
                             tabs.forEach { t ->
                                 ShortNavigationBarItem(
                                     selected = route == t.route,

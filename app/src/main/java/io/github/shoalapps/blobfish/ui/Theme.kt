@@ -5,6 +5,7 @@ package io.github.shoalapps.blobfish.ui
 import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
@@ -14,10 +15,13 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import io.github.shoalapps.blobfish.Graph
 import io.github.shoalapps.blobfish.data.Settings
 
 // Fallback palette: Butterflyfish's colour, generated with Material's colour utilities.
@@ -50,6 +54,27 @@ private val Dark = darkColorScheme(
     outline = Color(0xFF8E9099), outlineVariant = Color(0xFF44474E), inversePrimary = Color(0xFF005DB7),
 )
 
+/**
+ * True black for OLED screens, from your wallpaper's colours or the fallback ones. Higher containers
+ * (tiles, menus, unread rows) keep their dark greys, so they still stand out.
+ */
+internal fun pitchBlack(scheme: ColorScheme): ColorScheme = scheme.copy(
+    background = Color.Black,
+    surface = Color.Black,
+    surfaceDim = Color.Black,
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color.Black,
+)
+
+/** Your chosen size for post text, multiplying the size Android's own setting gives. */
+@Composable
+internal fun postTextScale(): Float = when (Graph.store.settings.collectAsState().value.postTextSize) {
+    0 -> 0.875f
+    2 -> 1.15f
+    3 -> 1.3f
+    else -> 1f
+}
+
 @Composable
 fun SocialTheme(settings: Settings, content: @Composable () -> Unit) {
     val dark = when (settings.theme) {
@@ -58,12 +83,14 @@ fun SocialTheme(settings: Settings, content: @Composable () -> Unit) {
         else -> isSystemInDarkTheme()
     }
     val context = LocalContext.current
-    val scheme = when {
+    val colours = when {
         settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         dark -> Dark
         else -> Light
     }
+    val black = dark && settings.pitchBlack
+    val scheme = if (black) pitchBlack(colours) else colours
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -73,6 +100,10 @@ fun SocialTheme(settings: Settings, content: @Composable () -> Unit) {
                 isAppearanceLightStatusBars = !dark
                 isAppearanceLightNavigationBars = !dark
             }
+            // Behind the app and the system bars, where a dark grey would show at the edges.
+            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(if (black) android.graphics.Color.BLACK else scheme.background.toArgb()))
+            // Android otherwise lays a grey veil behind the navigation buttons.
+            if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = !black
         }
     }
 
