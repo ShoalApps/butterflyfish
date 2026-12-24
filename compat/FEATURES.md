@@ -1,8 +1,8 @@
-# Butterflyfish feature parity
+# CuttleFeed feature parity
 
 Use this alongside the [Bluesky lexicon report](bluesky/REPORT.md) and [X tracker](x/README.md). A parser, an API endpoint and a complete user flow are separate milestones. Verify each flow with fixtures and a live test account before calling it complete.
 
-| Area | Butterflyfish today | Bluesky work | X work |
+| Area | CuttleFeed today | Bluesky work | X work |
 | --- | --- | --- | --- |
 | Accounts | Bluesky sessions, account switching and PDS configuration. X web session. | Verify OAuth scopes and refresh, then account lifecycle, handle, app-password and safety settings. | Map web sign-in and account switching. Evaluate official user-auth access before native account management. |
 | Feeds and discovery | Bluesky Discover, Following, and a Feeds screen to find, preview, pin, reorder and remove feeds and lists. X home and Following. | Starter packs and list management. | Trends, topics, Lists and Communities. Verify which flows have documented access. |

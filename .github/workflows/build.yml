@@ -49,16 +49,19 @@ jobs:
         run: ./gradlew assembleRelease testDebugUnitTest --stacktrace
 
       - name: Publish release
-        # Blobfish.apk is the same file, for copies of Shoal and this app from before the rename.
+        # The other two are the same file, for installed copies from before each rename: they look for
+        # their update by the name they were built with.
         run: |
-          cp app/build/outputs/apk/release/app-release.apk Butterflyfish.apk
-          cp Butterflyfish.apk Blobfish.apk
+          cp app/build/outputs/apk/release/app-release.apk CuttleFeed.apk
+          cp CuttleFeed.apk Butterflyfish.apk
+          cp CuttleFeed.apk Blobfish.apk
       - uses: softprops/action-gh-release@v3
         with:
           tag_name: build-${{ github.run_number }}
-          name: Butterflyfish build ${{ github.run_number }}
+          name: CuttleFeed build ${{ github.run_number }}
           body_path: ${{ runner.temp }}/release-notes.md
           files: |
+            CuttleFeed.apk
             Butterflyfish.apk
             Blobfish.apk
           make_latest: true

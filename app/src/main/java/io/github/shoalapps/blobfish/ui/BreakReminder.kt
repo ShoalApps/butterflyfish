@@ -45,7 +45,7 @@ internal fun BreakReminder(minutes: Int, onCloseApp: () -> Unit) {
         AlertDialog(
             onDismissRequest = ::resume,
             title = { Text("Time for a break?") },
-            text = { Text("You've reached your Butterflyfish break reminder.") },
+            text = { Text("You've reached your CuttleFeed break reminder.") },
             confirmButton = { TextButton(onClick = { resume(); onCloseApp() }) { Text("Take a break") } },
             dismissButton = { TextButton(onClick = ::resume) { Text("Keep browsing") } },
         )

@@ -78,7 +78,7 @@ private fun SavedRow(entry: SavedPost, nav: Nav) {
             when (if (deletedHere) SavedPost.Missing.DELETED else entry.missing) {
                 SavedPost.Missing.DELETED -> "This post was deleted"
                 SavedPost.Missing.BLOCKED -> "You can't see this post because of a block"
-                else -> "Butterflyfish can't show this post"
+                else -> "CuttleFeed can't show this post"
             },
             "Remove", enabled = !saved.sending,
         ) { toggleSaved(context, entry.ref, true) }

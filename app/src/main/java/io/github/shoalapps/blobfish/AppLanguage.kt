@@ -5,7 +5,7 @@ import androidx.compose.runtime.Composable
 import io.github.shoalapps.common.ui.AppLanguage as Shared
 
 /**
- * Butterflyfish's app language, handled by the shared Shoal library. The catalogues stay in this app's
+ * CuttleFeed's app language, handled by the shared Shoal library. The catalogues stay in this app's
  * assets (i18n/), and the English phrases stay here so the catalogue extractor still finds them.
  */
 object AppLanguage {

@@ -801,7 +801,7 @@ private fun CompatibilityNote(post: Post) {
     if (post.unsupportedTypes.isEmpty()) return
     val context = androidx.compose.ui.platform.LocalContext.current
     Column(Modifier.padding(top = 6.dp)) {
-        Text("This post has something Butterflyfish can't show yet", style = MaterialTheme.typography.bodySmall)
+        Text("This post has something CuttleFeed can't show yet", style = MaterialTheme.typography.bodySmall)
         androidx.compose.material3.TextButton(onClick = { openLink(context, webUrl(post)) }) { Text("Open on Bluesky") }
     }
 }

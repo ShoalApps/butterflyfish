@@ -211,13 +211,13 @@ private fun share(context: Context, url: String) {
     runCatching { context.startActivity(Intent.createChooser(send, null)) }
 }
 
-/** Saves to Pictures/Shoal through the system downloader, which needs no storage permission. */
+/** Saves to Pictures/CuttleFeed through the system downloader, which needs no storage permission. */
 private fun save(context: Context, url: String) {
     val name = "bluesky-" + url.substringAfterLast('/').substringBefore('@').takeLast(16) + ".jpg"
     val request = DownloadManager.Request(Uri.parse(url))
         .setTitle(name)
         .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-        .setDestinationInExternalPublicDir(Environment.DIRECTORY_PICTURES, "Shoal/$name")
+        .setDestinationInExternalPublicDir(Environment.DIRECTORY_PICTURES, "CuttleFeed/$name")
     runCatching {
         (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
         toast(context, "Saving to Pictures")

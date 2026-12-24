@@ -22,7 +22,7 @@ def api(path, data=None, method=None):
     request = urllib.request.Request("https://api.github.com/" + path,
         data=json.dumps(data).encode() if data is not None else None, method=method,
         headers={"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json",
-                 "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "Butterflyfish-compat"})
+                 "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "CuttleFeed-compat"})
     with urllib.request.urlopen(request, timeout=60) as response:
         return json.load(response)
 

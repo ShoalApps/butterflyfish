@@ -57,7 +57,7 @@ internal fun SystemNotificationsToggle(shapes: ListItemShapes) {
     if (blocked) AlertDialog(
         onDismissRequest = { blocked = false },
         title = { Text("Notifications are blocked") },
-        text = { Text("Android isn't letting Butterflyfish show notifications. You can allow them in Android's settings.") },
+        text = { Text("Android isn't letting CuttleFeed show notifications. You can allow them in Android's settings.") },
         confirmButton = {
             TextButton(onClick = {
                 blocked = false

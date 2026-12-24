@@ -148,7 +148,7 @@ fun friendly(e: Throwable): String = when (e) {
     is java.net.SocketTimeoutException, is java.io.InterruptedIOException -> "Bluesky is taking too long to answer. Try again."
     is javax.net.ssl.SSLException -> "Couldn't make a secure connection. Check your connection (or your network's sign-in page) and try again."
     is java.io.IOException -> "The connection dropped. Check your connection and try again."
-    is kotlinx.serialization.SerializationException -> "Bluesky sent something Butterflyfish couldn't read. Try again, or update Butterflyfish."
+    is kotlinx.serialization.SerializationException -> "Bluesky sent something CuttleFeed couldn't read. Try again, or update CuttleFeed."
     else -> e.message?.takeIf { it.isNotBlank() } ?: "Something went wrong. Try again."
 }
 
@@ -407,7 +407,7 @@ private fun HiddenFollowsFeed(people: Map<String, String>, owner: String?, appVi
     }
 }
 
-/** "Butterflyfish" with the blobfish on the app's cookie mark. */
+/** "CuttleFeed" with the cuttlefish on the app's cookie mark. */
 @Composable
 fun Wordmark() {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -415,7 +415,7 @@ fun Wordmark() {
         Box(Modifier.size(30.dp).clip(shape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
             Icon(androidx.compose.ui.res.painterResource(io.github.shoalapps.blobfish.R.drawable.ic_launcher_mono), null, Modifier.requiredSize(50.dp), tint = MaterialTheme.colorScheme.onPrimary)
         }
-        Text("Butterflyfish", style = MaterialTheme.typography.titleLargeEmphasized, fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 8.dp))
+        Text("CuttleFeed", style = MaterialTheme.typography.titleLargeEmphasized, fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 8.dp))
     }
 }
 
@@ -1164,7 +1164,7 @@ fun YouScreen(nav: Nav, onSignIn: () -> Unit, onSettings: () -> Unit, onAccounts
         ) {
             val shape = remember { PolygonShape(MaterialShapes.Clover8Leaf) }
             Box(Modifier.size(112.dp).clip(shape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-                Icon(androidx.compose.ui.res.painterResource(io.github.shoalapps.blobfish.R.drawable.ic_widget_badge), null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                Icon(androidx.compose.ui.res.painterResource(io.github.shoalapps.blobfish.R.drawable.ic_stat_cuttle), null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
             }
             Text("Join the conversation", style = MaterialTheme.typography.headlineSmallEmphasized, modifier = Modifier.padding(top = 20.dp))
             Text(
@@ -1205,11 +1205,11 @@ fun SignInScreen(onDone: () -> Unit, onBack: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(Modifier.size(88.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-                Icon(androidx.compose.ui.res.painterResource(io.github.shoalapps.blobfish.R.drawable.ic_widget_badge), null, Modifier.size(52.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                Icon(androidx.compose.ui.res.painterResource(io.github.shoalapps.blobfish.R.drawable.ic_stat_cuttle), null, Modifier.size(52.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
             }
             Text("Sign in with Bluesky", style = MaterialTheme.typography.headlineSmallEmphasized, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
             Text(
-                "You'll sign in on Bluesky's own page, with your usual password and two-factor. Butterflyfish never sees your password.",
+                "You'll sign in on Bluesky's own page, with your usual password and two-factor. CuttleFeed never sees your password.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 8.dp),
             )
@@ -1610,7 +1610,7 @@ fun SettingsScreen(onBack: () -> Unit, onSignIn: () -> Unit, onModeration: () ->
         LazyColumn(Modifier.fillMaxSize().padding(top = pad.calculateTopPadding()).wrapContentWidth().widthIn(max = 680.dp), contentPadding = PaddingValues(bottom = 96.dp)) {
             item(key = "support") {
                 SupportCard(
-                    title = AppLanguage.text("Support Shoal"),
+                    title = AppLanguage.text("Support Cuttle Apps"),
                     description = AppLanguage.text("Free, open source and ad-free. Donations on Liberapay keep it going."),
                     donateLabel = AppLanguage.text("Donate"),
                     onDonateLabel = "Donate on Liberapay",
@@ -1661,7 +1661,7 @@ fun SettingsScreen(onBack: () -> Unit, onSignIn: () -> Unit, onModeration: () ->
                     Surface(shape = shapes.shape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Break reminder", style = MaterialTheme.typography.bodyLarge)
-                            Text("Remind me to take a break after time spent in Butterflyfish.", style = MaterialTheme.typography.bodySmall)
+                            Text("Remind me to take a break after time spent in CuttleFeed.", style = MaterialTheme.typography.bodySmall)
                             val intervals = listOf(0 to "Off", 15 to "15 min", 30 to "30 min", 60 to "60 min")
                             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                                 intervals.forEachIndexed { index, (minutes, label) ->
@@ -1731,19 +1731,19 @@ fun SettingsScreen(onBack: () -> Unit, onSignIn: () -> Unit, onModeration: () ->
             }
             group("Updates") {
                 if (io.github.shoalapps.blobfish.ShoalManager.installed(context)) {
-                    row { sh -> Link("Managed by Shoal", "Updates are checked and installed by Shoal", sh) { io.github.shoalapps.blobfish.ShoalManager.checkForUpdates(context) } }
+                    row { sh -> Link("Managed by Cuttle Apps", "Updates are checked and installed by Cuttle Apps", sh) { io.github.shoalapps.blobfish.ShoalManager.checkForUpdates(context) } }
                 } else {
                     row { sh -> Toggle("Check for updates", "Look for a new version on GitHub once a day", s.autoUpdate, sh) { v -> store.updateSettings { it.copy(autoUpdate = v) } } }
                 }
-                row { sh -> Link("Check for updates now", "Version $version · opens Shoal", sh) { io.github.shoalapps.blobfish.ShoalManager.checkForUpdates(context) } }
+                row { sh -> Link("Check for updates now", "Version $version · opens Cuttle Apps", sh) { io.github.shoalapps.blobfish.ShoalManager.checkForUpdates(context) } }
             }
             group("About") {
                 row { sh -> Link("What's new", "Changes in this version", sh) { io.github.shoalapps.blobfish.WhatsNew.open() } }
                 if (io.github.shoalapps.blobfish.Telemetry.available) row { sh -> Toggle("Send error reports", "Anonymous crash and error reports help fix bugs. Never your accounts or history.", io.github.shoalapps.blobfish.Telemetry.enabled, sh) { v -> io.github.shoalapps.blobfish.Telemetry.setEnabled(context, v) } }
-                row { sh -> Link("Privacy policy", "What Butterflyfish sends, and to whom", sh) { openLink(context, "https://shoalapps.github.io/privacy.html") } }
-                row { sh -> Link("Legal", "Licences, trademarks and notices", sh) { openLink(context, "https://shoalapps.github.io/legal.html") } }
-                row { sh -> Link("Source code", "github.com/ShoalApps/butterflyfish", sh) { openLink(context, "https://github.com/ShoalApps/butterflyfish") } }
-                row { sh -> Link("Shoal", "shoalapps.github.io: all the apps and their credits", sh) { openLink(context, "https://shoalapps.github.io") } }
+                row { sh -> Link("Privacy policy", "What CuttleFeed sends, and to whom", sh) { openLink(context, io.github.shoalapps.blobfish.Addresses.site + "/privacy.html") } }
+                row { sh -> Link("Legal", "Licences, trademarks and notices", sh) { openLink(context, io.github.shoalapps.blobfish.Addresses.site + "/legal.html") } }
+                row { sh -> Link("Source code", "github.com/${io.github.shoalapps.blobfish.Addresses.OWNER}/butterflyfish", sh) { openLink(context, io.github.shoalapps.blobfish.Addresses.REPO) } }
+                row { sh -> Link("Cuttle Apps", "All the apps and their credits", sh) { openLink(context, io.github.shoalapps.blobfish.Addresses.site) } }
                 row { sh ->
                     Link("GNU GPL v3 or later", "Free software. Not affiliated with or endorsed by Bluesky Social PBC.", sh) {
                         openLink(context, "https://www.gnu.org/licenses/gpl-3.0.html")

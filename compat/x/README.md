@@ -1,6 +1,6 @@
 # X observations
 
-X has no public client source. Butterflyfish reads data returned to X's own website;
+X has no public client source. CuttleFeed reads data returned to X's own website;
 website changes may require parser and UI work.
 
 watched.json is an array of public GitHub owner/repo strings. It is empty because GitHub
