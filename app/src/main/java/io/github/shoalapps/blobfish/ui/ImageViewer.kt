@@ -123,7 +123,7 @@ fun ImageViewer(images: List<Image>, start: Int, onDismiss: () -> Unit) {
                     val alt = images[pager.currentPage].alt
                     if (alt.isNotBlank()) {
                         Text(
-                            alt,
+                            alt, localise = false,
                             color = Color.White,
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier

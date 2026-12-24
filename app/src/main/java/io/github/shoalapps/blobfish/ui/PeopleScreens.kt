@@ -186,7 +186,7 @@ fun PeopleScreen(kind: String, actor: String, nav: Nav, onBack: () -> Unit) {
  * their bio, with a follow button.
  */
 @Composable
-private fun PersonCard(a: Author, following: Boolean, canFollow: Boolean, onFollow: () -> Unit, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun PersonCard(a: Author, following: Boolean, canFollow: Boolean, onFollow: () -> Unit, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val relation = when {
         a.followedBy && following -> "Mutuals"
         a.followedBy -> "Follows you"

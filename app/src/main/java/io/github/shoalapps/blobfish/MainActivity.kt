@@ -163,6 +163,7 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
             reply = { p -> replyTo = p; composing = true },
             people = { kind, actor -> navController.navigate("people/$kind/${Uri.encode(actor)}") },
             editProfile = { navController.navigate("editprofile") },
+            engagement = { kind, uri -> navController.navigate("engagement/$kind/${Uri.encode(uri)}") },
         )
     }
     // bsky.app/profile/<handle> and bsky.app/profile/<handle>/post/<id> open inside the app.
@@ -250,13 +251,15 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
                     composable("search") { SearchScreen(nav, onBack = { navController.popBackStack() }) }
                     composable("search?q={q}") { e -> SearchScreen(nav, onBack = { navController.popBackStack() }, initial = e.arguments?.getString("q")) }
                     composable("notifications") { NotificationsScreen(nav, onSignIn = { navController.navigate("signin") }) }
-                    composable("you") { YouScreen(nav, onSignIn = { navController.navigate("signin") }, onSettings = { navController.navigate("settings") }, onAccounts = { switching = true }) }
+                    composable("you") { YouScreen(nav, onSignIn = { navController.navigate("signin") }, onSettings = { navController.navigate("settings") }, onAccounts = { switching = true }, onSaved = { navController.navigate("saved") }) }
                     composable("post/{uri}") { e -> ThreadScreen(Uri.decode(e.arguments?.getString("uri").orEmpty()), nav, onBack = { navController.popBackStack() }) }
                     composable("profile/{actor}") { e -> ProfileScreen(Uri.decode(e.arguments?.getString("actor").orEmpty()), nav, onBack = { navController.popBackStack() }) }
                     composable("signin") { SignInScreen(onDone = { navController.popBackStack() }, onBack = { navController.popBackStack() }) }
                     composable("settings") { SettingsScreen(onBack = { navController.popBackStack() }, onSignIn = { navController.navigate("signin") }, onModeration = { navController.navigate("moderation") }) }
                     composable("moderation") { ModerationScreen(onBack = { navController.popBackStack() }) }
                     composable("people/{kind}/{actor}") { e -> io.github.shoalapps.blobfish.ui.PeopleScreen(e.arguments?.getString("kind").orEmpty(), Uri.decode(e.arguments?.getString("actor").orEmpty()), nav, onBack = { navController.popBackStack() }) }
+                    composable("saved") { io.github.shoalapps.blobfish.ui.SavedPostsScreen(nav, onBack = { navController.popBackStack() }) }
+                    composable("engagement/{kind}/{uri}") { e -> io.github.shoalapps.blobfish.ui.EngagementScreen(e.arguments?.getString("kind").orEmpty(), Uri.decode(e.arguments?.getString("uri").orEmpty()), nav, onBack = { navController.popBackStack() }) }
                     composable("editprofile") { io.github.shoalapps.blobfish.ui.EditProfileScreen(onBack = { navController.popBackStack() }) }
                 }
                 LaunchedEffect(pendingRoute) { pendingRoute?.let { navController.navigate(it); pendingRoute = null } }

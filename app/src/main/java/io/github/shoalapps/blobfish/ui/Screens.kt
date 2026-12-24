@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwitchAccount
+import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -917,7 +918,7 @@ private fun ProfileLinkChip(l: io.github.shoalapps.blobfish.data.ProfileLink) {
 }
 
 @Composable
-fun ProfileScreen(actor: String, nav: Nav, onBack: (() -> Unit)?, onSettings: (() -> Unit)? = null, onAccounts: (() -> Unit)? = null) {
+fun ProfileScreen(actor: String, nav: Nav, onBack: (() -> Unit)?, onSettings: (() -> Unit)? = null, onAccounts: (() -> Unit)? = null, onSaved: (() -> Unit)? = null) {
     val generationState by Graph.store.feedGeneration.collectAsState()
     val settingsState by Graph.store.settings.collectAsState()
     val generation = generationState
@@ -942,6 +943,9 @@ fun ProfileScreen(actor: String, nav: Nav, onBack: (() -> Unit)?, onSettings: ((
                 title = { Text(vm.profile?.author?.name.orEmpty(), maxLines = 1) },
                 navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
                 actions = {
+                    if (onSaved != null) IconButton(onClick = onSaved) {
+                        Icon(Icons.Rounded.Bookmarks, "Saved posts")
+                    }
                     // Your own profile: switch accounts (Bluesky or X), as in Bluesky's app.
                     if (onAccounts != null && Graph.store.settings.collectAsState().value.showX) IconButton(onClick = onAccounts) {
                         Icon(Icons.Rounded.SwitchAccount, "Switch account")
@@ -995,11 +999,11 @@ fun MorphingAvatar(url: String?, size: androidx.compose.ui.unit.Dp) {
 // ---------------- You ----------------
 
 @Composable
-fun YouScreen(nav: Nav, onSignIn: () -> Unit, onSettings: () -> Unit, onAccounts: () -> Unit = {}) {
+fun YouScreen(nav: Nav, onSignIn: () -> Unit, onSettings: () -> Unit, onAccounts: () -> Unit = {}, onSaved: () -> Unit = {}) {
     val session by Graph.store.session.collectAsState()
     val s = session
     if (s != null) {
-        ProfileScreen(s.did, nav, onBack = null, onSettings = onSettings, onAccounts = onAccounts)
+        ProfileScreen(s.did, nav, onBack = null, onSettings = onSettings, onAccounts = onAccounts, onSaved = onSaved)
         return
     }
     Scaffold(

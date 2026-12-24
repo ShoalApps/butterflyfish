@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -397,7 +399,9 @@ fun AnchorPost(post: Post, nav: Nav, lineAbove: Boolean) {
         // Counts, like "12 reposts  3 quotes  45 likes".
         val counts = listOf(post.repostCount to "repost", post.quoteCount to "quote", post.likeCount to "like").filter { it.first > 0 }
         if (counts.isNotEmpty()) {
-            Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            // On Bluesky each count opens the list behind it; the taller tap area takes the row's padding.
+            val lists = !io.github.shoalapps.blobfish.data.TwitterParse.isTwitter(post.uri)
+            Row(Modifier.padding(vertical = if (lists) 0.dp else 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 counts.forEach { (n, word) ->
                     Text(
                         androidx.compose.ui.text.buildAnnotatedString {
@@ -405,6 +409,9 @@ fun AnchorPost(post: Post, nav: Nav, lineAbove: Boolean) {
                             append(" " + word + if (n == 1) "" else "s")
                         },
                         style = MaterialTheme.typography.bodyMedium,
+                        modifier = if (lists) Modifier.clip(RoundedCornerShape(6.dp))
+                            .clickable(role = androidx.compose.ui.semantics.Role.Button) { nav.engagement(word + "s", post.uri) }
+                            .heightIn(min = 48.dp).widthIn(min = 48.dp).wrapContentHeight() else Modifier,
                     )
                 }
             }
@@ -500,13 +507,16 @@ private fun Images(post: Post, modifier: Modifier) {
         val ratio = (i.aspect ?: 1.5f).coerceIn(.5f, 3f)
         androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
             val width = minOf(maxWidth, 520.dp * ratio)
-            AsyncImage(
-                model = i.thumb,
-                contentDescription = i.alt.ifBlank { null },
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.width(width).height(width / ratio).clip(shape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable { viewing = 0 }.testTag("post-image"),
-            )
+            Box(Modifier.width(width).height(width / ratio).clip(shape)) {
+                AsyncImage(
+                    model = i.thumb,
+                    contentDescription = i.alt.ifBlank { null },
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable { viewing = 0 }.testTag("post-image"),
+                )
+                AltBadge(i.alt, Modifier.align(Alignment.BottomStart))
+            }
         }
         return
     }
@@ -539,15 +549,19 @@ private fun Images(post: Post, modifier: Modifier) {
                                         style = MaterialTheme.typography.headlineMedium,
                                         modifier = Modifier.testTag("gallery-overflow"))
                                 }
+                                AltBadge(i.alt, Modifier.align(Alignment.BottomStart))
                             }
                         } else {
-                            AsyncImage(
-                                model = i.thumb,
-                                contentDescription = i.alt.ifBlank { null },
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxWidth().weight(1f)
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable { viewing = index }.testTag("post-image"),
-                            )
+                            Box(Modifier.fillMaxWidth().weight(1f)) {
+                                AsyncImage(
+                                    model = i.thumb,
+                                    contentDescription = i.alt.ifBlank { null },
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable { viewing = index }.testTag("post-image"),
+                                )
+                                AltBadge(i.alt, Modifier.align(Alignment.BottomStart))
+                            }
                         }
                     }
                 }
@@ -597,8 +611,8 @@ private fun Actions(post: Post, nav: Nav) {
             if (canReply) "Reply" else "Replies restricted", enabled = canReply) {
             if (signedIn) nav.reply(post) else toast(context, "Sign in to reply")
         }
-        Action(Icons.Rounded.Repeat, repost.count, repost.on, "Repost") {
-            if (!signedIn) { toast(context, "Sign in to repost"); return@Action }
+        var reposting by remember(post.uri) { mutableStateOf(false) }
+        fun sendRepost() {
             send({
                 io.github.shoalapps.blobfish.data.Engagement.toggleRepost(post,
                     // Twitter: press its own repost (or undo) button and confirm.
@@ -606,6 +620,14 @@ private fun Actions(post: Post, nav: Nav) {
                     delete = { was -> if (twitter) { if (!XBridge.repost(xId, false)) error("Couldn't undo the repost on ${XBrand.name}; try again") } else Graph.atp.undo(was) },
                 )
             }, "Couldn't repost")
+        }
+        Box {
+            Action(Icons.Rounded.Repeat, repost.count, repost.on, "Repost") {
+                if (!signedIn) { toast(context, "Sign in to repost"); return@Action }
+                if (twitter) sendRepost() else reposting = true
+            }
+            if (!twitter) RepostMenu(post, reposting, reposted = repost.on, sending = repost.pending,
+                onDismiss = { reposting = false }, onRepost = { sendRepost() }, onQuote = { nav.quote(post) })
         }
         Action(if (like.on) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder, like.count, like.on, "Like", activeColor = Color(0xFFE5486B)) {
             if (!signedIn) { toast(context, "Sign in to like"); return@Action }
@@ -669,6 +691,7 @@ private fun PostMenu(post: Post) {
                 text = { Text("Delete post") },
                 onClick = { open = false; confirming = true },
             )
+            PostMenuActions(post) { open = false }
             DropdownMenuItem(
                 text = { Text("Hide post") },
                 leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) },
