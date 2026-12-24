@@ -113,6 +113,7 @@ import io.github.shoalapps.blobfish.Graph
 import io.github.shoalapps.blobfish.data.TwitterParse
 import io.github.shoalapps.blobfish.data.Moderation
 import io.github.shoalapps.blobfish.data.AtpException
+import io.github.shoalapps.blobfish.data.actorLikes
 import io.github.shoalapps.blobfish.data.Author
 import io.github.shoalapps.blobfish.data.FeedItem
 import io.github.shoalapps.blobfish.data.Notification
@@ -262,6 +263,8 @@ private fun FeedRow(item: FeedItem, nav: Nav, following: Boolean = false) {
     // Reply, repost and quote options are for the Following timeline only, as in Bluesky's app.
     if (following && Moderation.hiddenInFeed(item, prefs)) return
     if (Moderation.decide(item.post, prefs, Graph.store.session.value != null) is Moderation.Decision.Hide) return
+    // Bluesky leaves these out of a fresh feed; one already on screen has to drop them itself.
+    if (item.repostedBy?.let(prefs.relations::hides) == true) return
     val parent = item.parent?.takeUnless {
         !TwitterParse.isTwitter(item.post.author.did) && Graph.store.settings.value.nsfwOnly && !Moderation.isNsfw(it)
     }
@@ -779,8 +782,10 @@ class ProfileVm(private val actor: String, private val owner: String, private va
     val posts = ReadingFeedVm(cache("posts"), active) { c -> if (twitter) { profileLoaded.await(); XBridge.posts(xHandle, c) } else Graph.atp.authorFeed(actor, c) }
     val replies by lazy { ReadingFeedVm(cache("replies"), active) { c -> if (twitter) XBridge.posts(xHandle, c, "replies") else Graph.atp.authorFeed(actor, c, "posts_with_replies") } }
     val media by lazy { ReadingFeedVm(cache("media"), active) { c -> if (twitter) XBridge.posts(xHandle, c, "media") else Graph.atp.authorFeed(actor, c, "posts_with_media") } }
+    /** Only for your own profile. Not saved, so posts you've since unliked don't linger. */
+    val likes by lazy { ReadingFeedVm(null, active) { c -> Graph.atp.actorLikes(actor, c) } }
     var tab by mutableStateOf(0)
-    val current get() = when (tab) { 1 -> replies; 2 -> media; else -> posts }
+    val current get() = when (tab) { 1 -> replies; 2 -> media; 3 -> likes; else -> posts }
     init { load() }
     fun load() {
         viewModelScope.launch {
@@ -880,7 +885,12 @@ private fun ProfileHeader(p: Profile, nav: Nav, followed: String?, isMe: Boolean
             }
             p.description?.takeIf { it.isNotBlank() }?.let {
                 Spacer(Modifier.height(10.dp))
-                RichTextView(it, emptyList(), nav, code = false)
+                val twitter = TwitterParse.isTwitter(p.author.did)
+                RichTextView(it, remember(it, twitter) { io.github.shoalapps.blobfish.data.BioText.facets(it, twitter) }, nav, code = false)
+            }
+            if (!isMe) p.knownFollowers?.let { known ->
+                Spacer(Modifier.height(6.dp))
+                KnownFollowersLine(known) { nav.people("known", p.author.did) }
             }
             if (p.links.isNotEmpty()) {
                 // Profile Links: straight to the site, Patreon and Ko-fi in green like Bluesky.
@@ -946,10 +956,28 @@ fun ProfileScreen(actor: String, nav: Nav, onBack: (() -> Unit)?, onSettings: ((
                         Icon(Icons.Rounded.SwitchAccount, "Switch account")
                     }
                     if (onSettings != null) IconButton(onClick = onSettings) { Icon(Icons.Rounded.Settings, "Settings") }
+                    vm.profile?.let { ProfileMenu(it, nav, isMe = session?.did == it.author.did) }
                 },
             )
         },
     ) { pad ->
+        val relations = Graph.store.moderation.collectAsState().value.relations
+        val shown = vm.profile
+        val stop = shown?.let { profileStop(it.author, relations) }
+        // Blocked or muted: say so instead of paging through posts that would all be hidden.
+        if (shown != null && stop != null) {
+            LazyColumn(Modifier.fillMaxSize().padding(top = pad.calculateTopPadding()).wrapContentWidth().widthIn(max = 680.dp), contentPadding = PaddingValues(bottom = 96.dp)) {
+                item(key = "header") {
+                    ProfileHeader(shown, nav, followed, isMe = false,
+                        signedIn = session != null && stop == ProfileStop.MUTED,
+                        onFollow = { toggleFollow(context, shown.author, shown.myFollow) },
+                        onUnfollow = { toggleFollow(context, shown.author, shown.myFollow) },
+                    )
+                }
+                item(key = "stop") { ProfileStopNotice(shown.author, stop) }
+            }
+            return@Scaffold
+        }
         ReadingFeedList(vm.current, Modifier.padding(top = pad.calculateTopPadding()), bluesky = !twitter, headerCount = 2, header = {
             item(key = "header") {
                 val p = vm.profile
@@ -968,7 +996,8 @@ fun ProfileScreen(actor: String, nav: Nav, onBack: (() -> Unit)?, onSettings: ((
             item(key = "tabs") {
                 // Bluesky's profile tabs.
                 PrimaryTabRow(selectedTabIndex = vm.tab) {
-                    listOf("Posts", "Replies", "Media").forEachIndexed { i, label ->
+                    val mine = !twitter && session != null && session?.did == vm.profile?.author?.did
+                    (listOf("Posts", "Replies", "Media") + if (mine) listOf("Likes") else emptyList()).forEachIndexed { i, label ->
                         Tab(selected = vm.tab == i, onClick = { vm.tab = i }, text = { Text(label) })
                     }
                 }

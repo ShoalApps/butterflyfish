@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import io.github.shoalapps.blobfish.Graph
 import io.github.shoalapps.blobfish.data.Author
 import io.github.shoalapps.blobfish.data.Moderation
+import io.github.shoalapps.blobfish.data.blockedAccounts
+import io.github.shoalapps.blobfish.data.mutedAccounts
 import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.Instant
@@ -58,16 +60,19 @@ fun ModerationScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val p by Graph.store.moderation.collectAsState()
     val settings by Graph.store.settings.collectAsState()
-    val signedIn = Graph.store.session.collectAsState().value != null
+    val owner = Graph.store.session.collectAsState().value?.let { it.did + "|" + it.pds }
+    val signedIn = owner != null
     var addingWord by remember { mutableStateOf(false) }
-    var mutes by remember { mutableStateOf<List<Author>?>(null) }
+    val mutes = remember(owner) { AccountPages { Graph.atp.mutedAccounts(it) } }
+    val blocks = remember(owner) { AccountPages { Graph.atp.blockedAccounts(it) } }
     val change: ((Moderation.Prefs) -> Moderation.Prefs) -> Unit = { f ->
         scope.launch { Graph.changeModeration(f)?.let { toast(context, it) } }
     }
-    LaunchedEffect(signedIn) {
+    LaunchedEffect(owner) {
         if (signedIn) {
+            launch { mutes.more() }
+            launch { blocks.more() }
             runCatching { Graph.atp.moderationPrefs() }.onSuccess(Graph.store::setModeration)
-            mutes = runCatching { Graph.atp.mutes() }.getOrNull()
         }
     }
 
@@ -141,21 +146,16 @@ fun ModerationScreen(onBack: () -> Unit) {
                     ) { if (p.hiddenPosts.isNotEmpty()) change { it.copy(hiddenPosts = emptySet()) } }
                 }
             }
-            if (signedIn) group("Muted accounts") {
-                val list = mutes
-                when {
-                    list == null -> row { sh -> Row2("Loading…", null, sh) {} }
-                    list.isEmpty() -> row { sh -> Row2("No muted accounts", "Mute someone from a post's ⋮ menu", sh) {} }
-                    else -> for (a in list) row { sh ->
-                        Row2(a.name, "@${a.handle}", sh) {
-                            TextButton(onClick = {
-                                scope.launch {
-                                    runCatching { Graph.atp.unmute(a.did) }
-                                        .onSuccess { mutes = mutes?.minus(a) }
-                                        .onFailure { toast(context, it.message ?: "Couldn't unmute") }
-                                }
-                            }) { Text("Unmute") }
-                        }
+            if (owner != null) {
+                group("Muted accounts") {
+                    accounts(mutes, p.relations::muted, "No muted accounts", "Mute someone from a post's ⋮ menu", onMore = { scope.launch { mutes.more() } }) { a ->
+                        TextButton(onClick = { changeMute(context, a, false, owner) }) { Text("Unmute") }
+                    }
+                }
+                group("Blocked accounts") {
+                    accounts(blocks, p.relations::blocking, "No blocked accounts", "Block someone from a post's ⋮ menu", onMore = { scope.launch { blocks.more() } }) { a ->
+                        var busy by remember(a.did) { mutableStateOf(false) }
+                        TextButton(enabled = !busy, onClick = { busy = true; changeUnblock(context, a, owner) { busy = false } }) { Text(if (busy) "Unblocking…" else "Unblock") }
                     }
                 }
             }
@@ -163,6 +163,21 @@ fun ModerationScreen(onBack: () -> Unit) {
     }
 
     if (addingWord) AddMutedWord(onDismiss = { addingWord = false }) { w -> addingWord = false; change { it.copy(mutedWords = it.mutedWords + w) } }
+}
+
+/** The accounts in a group that still count (someone you've just unmuted doesn't), and a way to load more. */
+private fun GroupBuilder.accounts(
+    pages: AccountPages, counts: (Author) -> Boolean, empty: String, hint: String, onMore: () -> Unit, trailing: @Composable (Author) -> Unit,
+) {
+    val list = pages.people?.filter(counts)
+    val error = pages.error
+    list.orEmpty().forEach { a -> row { sh -> Row2(a.name, "@${a.handle}", sh) { trailing(a) } } }
+    when {
+        error != null -> row { sh -> Link("Try again", error, sh, onMore) }
+        list == null || pages.loading -> row { sh -> Row2("Loading…", null, sh) {} }
+        pages.hasMore -> row { sh -> Link("Load more", null, sh, onMore) }
+        list.isEmpty() -> row { sh -> Row2(empty, hint, sh) {} }
+    }
 }
 
 /** Show / Warn / Hide for one kind of content; [rule] is null when adult content is off (always hidden). */

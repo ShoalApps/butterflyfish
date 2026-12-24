@@ -132,6 +132,7 @@ class Store(context: Context) {
         if (previous?.let { it.did + "|" + it.pds } != s?.let { it.did + "|" + it.pds }) {
             _feedGeneration.value += 1
             Engagement.clear()
+            _moderation.update { it.copy(relations = Relations()) }
             // Each account has its own moderation settings; they're fetched again for the new one.
             setModeration(Moderation.Prefs())
             if (s == null && previous != null) {
@@ -166,8 +167,15 @@ class Store(context: Context) {
     }
 
     fun setModeration(p: Moderation.Prefs) {
-        _moderation.value = p
+        // Preferences fetched from the server know nothing of who you've just blocked or muted.
+        _moderation.update { p.copy(relations = it.relations) }
         prefs.edit().putString("moderation", json.encodeToString(Moderation.Prefs.serializer(), p)).apply()
+    }
+
+    /** Records a block or mute for every screen, unless you've since switched away from [owner]. */
+    @Synchronized fun changeRelations(owner: String, change: (Relations) -> Relations) {
+        if (_session.value?.let { it.did + "|" + it.pds } != owner) return
+        _moderation.update { it.copy(relations = change(it.relations)) }
     }
 
     // Called on Dispatchers.IO. Commit completes before the background save finishes.

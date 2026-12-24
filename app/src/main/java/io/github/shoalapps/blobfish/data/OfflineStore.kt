@@ -161,7 +161,11 @@ class OfflineStore(context: Context) {
             }
             else -> element
         }
-        val prefix = hash(write.owner + "|" + Graph.store.settings.value.appView) + "-"
+        rewriteViews(write.owner, ::patch)
+    }
+    /** Applies a change you've made to every saved view, so reopening one offline doesn't undo it. */
+    @Synchronized fun rewriteViews(owner: String, patch: (JsonElement) -> JsonElement) {
+        val prefix = hash(owner + "|" + Graph.store.settings.value.appView) + "-"
         cache.listFiles().orEmpty().filter { it.name.startsWith(prefix) && it.extension == "json" }.forEach { saved ->
             val updated = runCatching { patch(json.parseToJsonElement(saved.readText())).toString() }.getOrNull() ?: return@forEach
             val atomic = AtomicFile(saved)

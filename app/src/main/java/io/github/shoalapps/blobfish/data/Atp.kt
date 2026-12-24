@@ -46,6 +46,11 @@ data class Author(
     val followUri: String? = null,
     /** Their bio, where the API includes it (follower and following lists, search). */
     val description: String? = null,
+    /** Your block record for them, for unblocking. */
+    val blockUri: String? = null,
+    /** Blocked or muted through a moderation list, which unblocking or unmuting them doesn't change. */
+    val blockingByList: Boolean = false,
+    val mutedByList: Boolean = false,
 ) {
     val name get() = displayName?.takeIf { it.isNotBlank() } ?: handle
 }
@@ -138,6 +143,7 @@ data class Profile(
     /** Live on Twitch, Streamplace and the like, with where to watch. */
     val liveUrl: String? = null,
     val followsYou: Boolean = false,
+    val knownFollowers: KnownFollowers? = null,
 )
 
 data class ThreadNode(val post: Post, val replies: List<ThreadNode>)
@@ -475,10 +481,6 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
         call("POST", "app.bsky.actor.putPreferences", body = buildJsonObject { put("preferences", JsonArray(kept + ours)) })
     }
 
-    /** Accounts you've muted. */
-    suspend fun mutes(): List<Author> =
-        (call("GET", "app.bsky.graph.getMutes", mapOf("limit" to "100"))["mutes"] as? JsonArray).orEmpty().mapNotNull { it.obj?.let(::parseAuthor) }
-
     suspend fun mute(did: String) { call("POST", "app.bsky.graph.muteActor", body = buildJsonObject { put("actor", did) }) }
     suspend fun unmute(did: String) { call("POST", "app.bsky.graph.unmuteActor", body = buildJsonObject { put("actor", did) }) }
 
@@ -792,6 +794,7 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
             if (st.str("status") == "app.bsky.actor.status#live" && active) st["embed"].obj?.get("external").obj.str("uri") else null
         },
         followsYou = o["viewer"].obj.str("followedBy") != null,
+        knownFollowers = KnownFollowers.parse(o["viewer"].obj, ::parseAuthor),
     )
 
 
