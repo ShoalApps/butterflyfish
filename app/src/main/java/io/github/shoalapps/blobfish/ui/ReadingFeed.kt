@@ -133,6 +133,9 @@ class ReadingFeedVm(
 
     fun clearUnseen() { unseen = emptySet() }
 
+    /** Asked for the top: a saved position still being looked for mustn't pull the list back down. */
+    fun startFromTop() { anchor = null; atTop = true; clearUnseen() }
+
     fun savePosition(id: String?, offset: Int, immediate: Boolean = false) {
         val saving = cache ?: return
         if (id == null || restoring || !active()) return
@@ -150,7 +153,9 @@ class ReadingFeedVm(
 
 @Composable
 fun ReadingFeedList(vm: ReadingFeedVm, modifier: Modifier = Modifier, empty: String = "Nothing here yet",
-    bluesky: Boolean = false, headerCount: Int = 0, header: LazyListScope.() -> Unit = {}, row: @Composable (FeedItem) -> Unit) {
+    bluesky: Boolean = false, headerCount: Int = 0, header: LazyListScope.() -> Unit = {},
+    /** The tab this feed is on: tapping it again goes to the top, then refreshes. */
+    tab: String? = null, row: @Composable (FeedItem) -> Unit) {
     if (vm.loading) {
         Box(modifier.fillMaxSize()) { CenterLoading() }
         return
@@ -215,6 +220,14 @@ fun ReadingFeedList(vm: ReadingFeedVm, modifier: Modifier = Modifier, empty: Str
                         if (!scrolling) save()
                     }
                 }
+        }
+        if (tab != null) OnTabReselected(tab) {
+            if (vm.restoring) vm.startFromTop()
+            if (state.glideToTop()) {
+                // Your place is the top now, for next time as well.
+                vm.clearUnseen()
+                save()
+            } else vm.refresh()
         }
         val online by Graph.offline.online.collectAsState()
         var initialOnline by remember { mutableStateOf(true) }

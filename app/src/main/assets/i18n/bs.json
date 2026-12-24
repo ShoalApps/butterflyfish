@@ -1,5 +1,6 @@
 {
   "About": "O tome",
+  "All": "Sve",
   "App language": "Jezik aplikacije",
   "Appearance": "Izgled",
   "Auto": "Automatski",
@@ -12,6 +13,7 @@
   "Download": "Preuzimanje",
   "Feed": "Sažetak",
   "Light": "Svijetla",
+  "Likes": "Sviđanja",
   "List": "Spisak",
   "Mute": "Isključi zvuk",
   "None": "Nema",
@@ -23,6 +25,7 @@
   "Settings": "Podešavanja",
   "Share": "Podijeli",
   "Theme": "Tema",
+  "Undo": "Poništi",
   "Unmute": "Uključi zvuk",
   "Updates": "Nadogradnje"
 }

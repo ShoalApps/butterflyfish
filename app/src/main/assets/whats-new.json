@@ -1,6 +1,26 @@
 [
   {
-    "title": "Cleaner translations",
-    "body": "Stray ▁ marks no longer appear between words in 23 languages, including French, Greek and Malay. A few phrases that hadn't translated properly now show in English instead."
+    "title": "Saved posts and quotes",
+    "body": "Save a post from its menu and find it at the top of your profile. The repost button now also quotes, and tapping the counts on a post shows who liked, reposted or quoted it."
+  },
+  {
+    "title": "Choose your feeds",
+    "body": "The new Feeds button on Home finds, previews, pins and reorders feeds. Search suggests people, remembers recent searches, shows what's trending and can filter by person, date and language."
+  },
+  {
+    "title": "Better notifications",
+    "body": "The tab shows how many are unread, similar ones share a row, and tapping a reply opens the reply. Settings can also show them as phone notifications, off unless you turn it on."
+  },
+  {
+    "title": "More say over who you meet",
+    "body": "Block or report posts and accounts, mute whole threads, and choose who can reply to or quote what you post."
+  },
+  {
+    "title": "Easier threads and posting",
+    "body": "Sort replies, continue long threads, pull to refresh, and get suggestions when you type an @. Web addresses link without https://."
+  },
+  {
+    "title": "Pitch black and text size",
+    "body": "Settings → Appearance has a pure black dark theme for OLED screens and four sizes for post text."
   }
 ]

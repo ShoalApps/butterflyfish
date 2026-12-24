@@ -7,6 +7,7 @@ import android.net.NetworkCapabilities
 import android.util.AtomicFile
 import io.github.shoalapps.blobfish.Graph
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -31,8 +32,11 @@ object RecordKeys {
         var value = last
         return CharArray(13).also { out -> for (i in 12 downTo 0) { out[i] = alphabet[(value and 31).toInt()]; value = value ushr 5 } }.concatToString()
     }
+    /** One commit of several records: only another commit of the very same records replaces it. */
+    private fun commit(write: SavedWrite) = "commit|" + write.owner + "|" + PostRecords.created(write)
     fun target(body: JsonObject) = listOf("repo", "collection", "rkey").joinToString("|") { body[it].toString() }
     private fun writeKey(write: SavedWrite): String = when {
+        write.endpoint == PostRecords.APPLY_WRITES -> commit(write)
         write.endpoint.startsWith("com.atproto.repo.") -> target(write.body)
         write.endpoint in setOf("app.bsky.graph.muteActor", "app.bsky.graph.unmuteActor") -> "mute|" + write.body["actor"]
         else -> write.endpoint
@@ -93,6 +97,17 @@ class OfflineStore(context: Context) {
         synchronized(this) { save(RecordKeys.add(writes.value, SavedWrite(owner = owner, endpoint = endpoint, body = body))) }
         schedule()
         Graph.scope.launch { flush() }
+    }
+    /**
+     * Whether the saved write that creates [uri] has reached Bluesky, waiting while it's on its way.
+     * False means it's still on this phone: no connection, a problem at Bluesky, or simply slow.
+     */
+    suspend fun sent(uri: String): Boolean {
+        fun waiting(list: List<SavedWrite>) = list.firstOrNull { uri in PostRecords.created(it) }
+        if (!allowed()) return waiting(writes.value) == null
+        return kotlinx.coroutines.withTimeoutOrNull(20_000) {
+            writes.first { list -> waiting(list).let { it == null || it.state == "failed" } }.let { waiting(it) == null }
+        } ?: false
     }
     fun schedule() {
         if (writes.value.none { it.owner == owner() && it.state in setOf("pending", "failed") }) return
@@ -161,7 +176,11 @@ class OfflineStore(context: Context) {
             }
             else -> element
         }
-        val prefix = hash(write.owner + "|" + Graph.store.settings.value.appView) + "-"
+        rewriteViews(write.owner, ::patch)
+    }
+    /** Applies a change you've made to every saved view, so reopening one offline doesn't undo it. */
+    @Synchronized fun rewriteViews(owner: String, patch: (JsonElement) -> JsonElement) {
+        val prefix = hash(owner + "|" + Graph.store.settings.value.appView) + "-"
         cache.listFiles().orEmpty().filter { it.name.startsWith(prefix) && it.extension == "json" }.forEach { saved ->
             val updated = runCatching { patch(json.parseToJsonElement(saved.readText())).toString() }.getOrNull() ?: return@forEach
             val atomic = AtomicFile(saved)

@@ -85,6 +85,11 @@ private fun AccountDrafts(owner: String?, nav: Nav, onBack: () -> Unit) {
                         }
                     }.padding(16.dp)) {
                         Text(draft.text.ifBlank { "No text" }, localise = false)
+                        draft.quote?.let {
+                            Text("Quoting @${it.authorHandle}", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
+                            if (it.text.isNotBlank()) Text(it.text, localise = false, style = MaterialTheme.typography.bodySmall, maxLines = 2,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
                         Text((if (draft.replyTo == null) "New post" else "Reply") + " · " +
                             draft.pictures.size + (if (draft.pictures.size == 1) " picture" else " pictures"),
                             style = MaterialTheme.typography.bodySmall)

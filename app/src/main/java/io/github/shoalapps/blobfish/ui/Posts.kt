@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -66,6 +68,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -117,6 +121,14 @@ class Nav(
     /** "followers" or "follows" for an account. */
     val people: (String, String) -> Unit = { _, _ -> },
     val editProfile: () -> Unit = {},
+    /** Opens the composer with this post quoted. */
+    val quote: (Post) -> Unit = {},
+    /** "likes", "reposts" or "quotes" of a post, by its URI. */
+    val engagement: (String, String) -> Unit = { _, _ -> },
+    /** Opens search with this already typed in. */
+    val search: (String) -> Unit = {},
+    /** Previews a feed or list, by its at:// address. */
+    val feed: (String) -> Unit = {},
 )
 
 fun toast(context: Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
@@ -135,7 +147,7 @@ fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier) {
 
 /** Text with mu's formatting: facets, inline code and highlighted fences. Like mu, quotes and bios pass code = false. */
 @Composable
-fun RichTextView(text: String, facets: List<RichText.Facet>, nav: Nav, maxLines: Int = Int.MAX_VALUE, large: Boolean = false, code: Boolean = true) {
+fun RichTextView(text: String, facets: List<RichText.Facet>, nav: Nav, maxLines: Int = Int.MAX_VALUE, large: Boolean = false, code: Boolean = true, scale: Float = 1f) {
     val markdown = code && Graph.store.settings.collectAsState().value.richFormatting
     val blocks = remember(text, facets, markdown) { RichText.parse(text, facets, markdown) }
     val linkColor = MaterialTheme.colorScheme.primary
@@ -145,27 +157,28 @@ fun RichTextView(text: String, facets: List<RichText.Facet>, nav: Nav, maxLines:
         blocks.forEach { b ->
             when (b) {
                 is RichText.Paragraph -> {
-                    val annotated = remember(b, linkColor, codeBg) {
+                    val annotated = remember(b, linkColor, codeBg, scale) {
                         buildAnnotatedString {
                             append(b.text)
                             for (s in b.spans) when (s) {
-                                is RichText.InlineCode -> addStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = codeBg, fontSize = 14.sp), s.start, s.end)
+                                is RichText.InlineCode -> addStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = codeBg, fontSize = 14.sp * scale), s.start, s.end)
                                 is RichText.Link -> addLink(LinkAnnotation.Url(s.uri, TextLinkStyles(SpanStyle(color = linkColor))), s.start, s.end)
                                 is RichText.Mention -> addLink(LinkAnnotation.Clickable("m", TextLinkStyles(SpanStyle(color = linkColor))) { nav.profile(s.did) }, s.start, s.end)
                                 is RichText.Tag -> addLink(LinkAnnotation.Clickable("t", TextLinkStyles(SpanStyle(color = linkColor))) { nav.tag(s.tag) }, s.start, s.end)
                             }
                         }
                     }
-                    Text(annotated, style = if (large) MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = 26.sp) else MaterialTheme.typography.bodyLarge, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+                    val body = if (large) MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = 26.sp) else MaterialTheme.typography.bodyLarge
+                    Text(annotated, style = if (scale == 1f) body else body.copy(fontSize = body.fontSize * scale, lineHeight = body.lineHeight * scale), maxLines = maxLines, overflow = TextOverflow.Ellipsis)
                 }
-                is RichText.Code -> CodeBlock(b, context)
+                is RichText.Code -> CodeBlock(b, context, scale)
             }
         }
     }
 }
 
 @Composable
-private fun CodeBlock(b: RichText.Code, context: Context) {
+private fun CodeBlock(b: RichText.Code, context: Context, scale: Float) {
     val keyword = MaterialTheme.colorScheme.primary
     val string = MaterialTheme.colorScheme.tertiary
     val number = MaterialTheme.colorScheme.secondary
@@ -192,8 +205,8 @@ private fun CodeBlock(b: RichText.Code, context: Context) {
             Text(
                 highlighted,
                 fontFamily = FontFamily.Monospace,
-                fontSize = 13.sp,
-                lineHeight = 19.sp,
+                fontSize = 13.sp * scale,
+                lineHeight = 19.sp * scale,
                 modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 44.dp, top = 12.dp, bottom = 12.dp),
             )
             IconButton(
@@ -285,7 +298,7 @@ fun PostCard(
                 }
                 if (post.text.isNotBlank()) {
                     Spacer(Modifier.height(4.dp))
-                    RichTextView(post.text, post.facets, nav)
+                    RichTextView(post.text, post.facets, nav, scale = postTextScale())
                 }
                 if (blurMedia && (post.hasMedia)) {
                     ContentCover((decision as Moderation.Decision.BlurMedia).reason, Modifier.padding(top = 10.dp), media = true) { revealed = true }
@@ -350,7 +363,11 @@ fun AnchorPost(post: Post, nav: Nav, lineAbove: Boolean) {
     val signedIn = Graph.store.session.collectAsState().value != null
     val decision = remember(post, prefs, signedIn) { Moderation.decide(post, prefs, signedIn) }
     var revealed by remember(post.uri) { mutableStateOf(false) }
-    if (decision is Moderation.Decision.Hide) return
+    if (decision is Moderation.Decision.Hide) {
+        // The post this screen is about: say why it's gone rather than leave a gap above the replies.
+        if (prefs.relations.blocking(post.author)) Text("You've blocked this account", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
     Column(
         Modifier.fillMaxWidth()
             .drawBehind { if (lineAbove) drawRect(lineColor, Offset(36.dp.toPx() - 1.dp.toPx(), 0f), Size(2.dp.toPx(), 10.dp.toPx())) }
@@ -371,7 +388,7 @@ fun AnchorPost(post: Post, nav: Nav, lineAbove: Boolean) {
         } else {
             if (post.text.isNotBlank()) {
                 Box(Modifier.padding(top = 12.dp)) {
-                    RichTextView(post.text, post.facets, nav, large = true)
+                    RichTextView(post.text, post.facets, nav, large = true, scale = postTextScale())
                 }
             }
             if (decision is Moderation.Decision.BlurMedia && !revealed && (post.hasMedia)) {
@@ -393,7 +410,9 @@ fun AnchorPost(post: Post, nav: Nav, lineAbove: Boolean) {
         // Counts, like "12 reposts  3 quotes  45 likes".
         val counts = listOf(post.repostCount to "repost", post.quoteCount to "quote", post.likeCount to "like").filter { it.first > 0 }
         if (counts.isNotEmpty()) {
-            Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            // On Bluesky each count opens the list behind it; the taller tap area takes the row's padding.
+            val lists = !io.github.shoalapps.blobfish.data.TwitterParse.isTwitter(post.uri)
+            Row(Modifier.padding(vertical = if (lists) 0.dp else 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 counts.forEach { (n, word) ->
                     Text(
                         androidx.compose.ui.text.buildAnnotatedString {
@@ -401,6 +420,9 @@ fun AnchorPost(post: Post, nav: Nav, lineAbove: Boolean) {
                             append(" " + word + if (n == 1) "" else "s")
                         },
                         style = MaterialTheme.typography.bodyMedium,
+                        modifier = if (lists) Modifier.clip(RoundedCornerShape(6.dp))
+                            .clickable(role = androidx.compose.ui.semantics.Role.Button) { nav.engagement(word + "s", post.uri) }
+                            .heightIn(min = 48.dp).widthIn(min = 48.dp).wrapContentHeight() else Modifier,
                     )
                 }
             }
@@ -463,7 +485,7 @@ fun QuoteCard(q: Post, nav: Nav, modifier: Modifier = Modifier) {
             Spacer(Modifier.height(4.dp))
             if (quoteDecision is Moderation.Decision.Warn) Text("Content warning: ${quoteDecision.reason}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             else {
-                RichTextView(q.text, q.facets, nav, maxLines = 6, code = false)
+                RichTextView(q.text, q.facets, nav, maxLines = 6, code = false, scale = postTextScale())
                 CompatibilityNote(q)
                 if (quoteDecision is Moderation.Decision.BlurMedia) Text("Media hidden by content warning", style = MaterialTheme.typography.bodyMedium)
                 else {
@@ -496,13 +518,16 @@ private fun Images(post: Post, modifier: Modifier) {
         val ratio = (i.aspect ?: 1.5f).coerceIn(.5f, 3f)
         androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
             val width = minOf(maxWidth, 520.dp * ratio)
-            AsyncImage(
-                model = i.thumb,
-                contentDescription = i.alt.ifBlank { null },
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.width(width).height(width / ratio).clip(shape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable { viewing = 0 }.testTag("post-image"),
-            )
+            Box(Modifier.width(width).height(width / ratio).clip(shape)) {
+                AsyncImage(
+                    model = i.thumb,
+                    contentDescription = i.alt.ifBlank { null },
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable { viewing = 0 }.testTag("post-image"),
+                )
+                AltBadge(i.alt, Modifier.align(Alignment.BottomStart))
+            }
         }
         return
     }
@@ -535,15 +560,19 @@ private fun Images(post: Post, modifier: Modifier) {
                                         style = MaterialTheme.typography.headlineMedium,
                                         modifier = Modifier.testTag("gallery-overflow"))
                                 }
+                                AltBadge(i.alt, Modifier.align(Alignment.BottomStart))
                             }
                         } else {
-                            AsyncImage(
-                                model = i.thumb,
-                                contentDescription = i.alt.ifBlank { null },
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxWidth().weight(1f)
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable { viewing = index }.testTag("post-image"),
-                            )
+                            Box(Modifier.fillMaxWidth().weight(1f)) {
+                                AsyncImage(
+                                    model = i.thumb,
+                                    contentDescription = i.alt.ifBlank { null },
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable { viewing = index }.testTag("post-image"),
+                                )
+                                AltBadge(i.alt, Modifier.align(Alignment.BottomStart))
+                            }
                         }
                     }
                 }
@@ -593,8 +622,8 @@ private fun Actions(post: Post, nav: Nav) {
             if (canReply) "Reply" else "Replies restricted", enabled = canReply) {
             if (signedIn) nav.reply(post) else toast(context, "Sign in to reply")
         }
-        Action(Icons.Rounded.Repeat, repost.count, repost.on, "Repost") {
-            if (!signedIn) { toast(context, "Sign in to repost"); return@Action }
+        var reposting by remember(post.uri) { mutableStateOf(false) }
+        fun sendRepost() {
             send({
                 io.github.shoalapps.blobfish.data.Engagement.toggleRepost(post,
                     // Twitter: press its own repost (or undo) button and confirm.
@@ -602,6 +631,14 @@ private fun Actions(post: Post, nav: Nav) {
                     delete = { was -> if (twitter) { if (!XBridge.repost(xId, false)) error("Couldn't undo the repost on ${XBrand.name}; try again") } else Graph.atp.undo(was) },
                 )
             }, "Couldn't repost")
+        }
+        Box {
+            Action(Icons.Rounded.Repeat, repost.count, repost.on, "Repost") {
+                if (!signedIn) { toast(context, "Sign in to repost"); return@Action }
+                if (twitter) sendRepost() else reposting = true
+            }
+            if (!twitter) RepostMenu(post, reposting, reposted = repost.on, sending = repost.pending,
+                onDismiss = { reposting = false }, onRepost = { sendRepost() }, onQuote = { nav.quote(post) })
         }
         Action(if (like.on) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder, like.count, like.on, "Like", activeColor = Color(0xFFE5486B)) {
             if (!signedIn) { toast(context, "Sign in to like"); return@Action }
@@ -620,7 +657,7 @@ private fun Actions(post: Post, nav: Nav) {
     }
 }
 
-/** More actions for a post: hide it, or mute its author. Both are saved to your account. */
+/** More actions for a post: hide it, or mute, block or report. All are saved to your account. */
 @Composable
 private fun PostMenu(post: Post) {
     val context = LocalContext.current
@@ -657,6 +694,12 @@ private fun PostMenu(post: Post) {
             dismissButton = { TextButton(enabled = !deleting, onClick = { confirming = false }) { Text("Cancel") } },
         )
     }
+    // Blocking, reporting and muting are Bluesky's, and only make sense for other people.
+    val someoneElse = !io.github.shoalapps.blobfish.data.TwitterParse.isTwitter(post.uri) && session?.did != post.author.did
+    var blocking by remember(post.uri, owner) { mutableStateOf(false) }
+    var reporting by remember(post.uri, owner) { mutableStateOf(false) }
+    if (blocking && owner != null) BlockDialog(post.author, owner) { blocking = false }
+    if (reporting && owner != null) ReportDialog(post.author, post, owner) { reporting = false }
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, "More", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -665,6 +708,7 @@ private fun PostMenu(post: Post) {
                 text = { Text("Delete post") },
                 onClick = { open = false; confirming = true },
             )
+            PostMenuActions(post) { open = false }
             DropdownMenuItem(
                 text = { Text("Hide post") },
                 leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) },
@@ -676,18 +720,24 @@ private fun PostMenu(post: Post) {
                     }
                 },
             )
-            DropdownMenuItem(
+            if (someoneElse) DropdownMenuItem(
                 text = { Text("Mute @${post.author.handle}") },
                 leadingIcon = { Icon(Icons.AutoMirrored.Rounded.VolumeOff, null) },
                 onClick = {
                     open = false
                     if (!signedIn) { toast(context, "Sign in to mute accounts"); return@DropdownMenuItem }
-                    scope.launch {
-                        runCatching { Graph.atp.mute(post.author.did) }
-                            .onSuccess { toast(context, "Muted. Their posts are hidden behind a warning; unmute in Settings → Moderation") }
-                            .onFailure { toast(context, it.message ?: "Couldn't mute") }
-                    }
+                    owner?.let { changeMute(context, post.author, true, it) }
                 },
+            )
+            if (someoneElse) DropdownMenuItem(
+                text = { Text("Block @${post.author.handle}") },
+                leadingIcon = { Icon(Icons.Rounded.Block, null) },
+                onClick = { open = false; if (owner == null) toast(context, "Sign in to block accounts") else blocking = true },
+            )
+            if (someoneElse) DropdownMenuItem(
+                text = { Text("Report post") },
+                leadingIcon = { Icon(Icons.Rounded.Flag, null) },
+                onClick = { open = false; if (owner == null) toast(context, "Sign in to report posts") else reporting = true },
             )
         }
     }

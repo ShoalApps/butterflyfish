@@ -37,4 +37,13 @@ class RecordKeysTest {
         val preferences = SavedWrite(owner = "a", endpoint = "app.bsky.actor.putPreferences", body = JsonObject(emptyMap()))
         assertEquals(listOf(record, preferences), RecordKeys.add(listOf(record), preferences))
     }
+    @Test fun differentLimitedPostsNeverReplaceEachOther() {
+        fun commit(key: String) = SavedWrite(owner = "a", endpoint = PostRecords.APPLY_WRITES,
+            body = PostRecords.gated("a", key, buildJsonObject { put("text", key) }, PostGate(nobody = true), "now"))
+        val one = commit("one")
+        val two = commit("two")
+        assertEquals(listOf(one, two), RecordKeys.add(listOf(one), two))
+        val again = commit("two")
+        assertEquals(listOf(one, again), RecordKeys.add(listOf(one, two), again))
+    }
 }

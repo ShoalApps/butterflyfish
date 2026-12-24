@@ -1,5 +1,6 @@
 {
   "About": "Sobre",
+  "All": "Tudo",
   "App language": "Idioma da aplicação",
   "Appearance": "Aparência",
   "Auto": "Automático",
@@ -12,6 +13,7 @@
   "Download": "Descarregar",
   "Feed": "Fonte",
   "Light": "Claro",
+  "Likes": "Gostos",
   "List": "Lista",
   "Mute": "Sem som",
   "None": "Nenhum",
@@ -23,6 +25,7 @@
   "Settings": "Configurações",
   "Share": "Partilhar",
   "Theme": "Tema",
+  "Undo": "Anular",
   "Unmute": "Ativar som",
   "Updates": "Atualizações"
 }

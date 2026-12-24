@@ -13,6 +13,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Prepare release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous_tag=$(gh release list --limit 100 --exclude-drafts --exclude-pre-releases \
+            --json tagName --jq '[.[].tagName | select(test("^build-[0-9]+$"))
+              | sub("^build-"; "") | tonumber | select(. < (env.GITHUB_RUN_NUMBER | tonumber))]
+              | max | if . == null then "" else "build-\(.)" end')
+          python3 ci/release_notes.py "$previous_tag" "$RUNNER_TEMP/release-notes.md"
+
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -44,7 +57,7 @@ jobs:
         with:
           tag_name: build-${{ github.run_number }}
           name: Butterflyfish build ${{ github.run_number }}
-          body: Install Butterflyfish.apk below. Butterflyfish is free software under the GPL-3.0 and is not affiliated with Bluesky Social PBC.
+          body_path: ${{ runner.temp }}/release-notes.md
           files: |
             Butterflyfish.apk
             Blobfish.apk

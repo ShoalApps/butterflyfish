@@ -46,6 +46,11 @@ data class Author(
     val followUri: String? = null,
     /** Their bio, where the API includes it (follower and following lists, search). */
     val description: String? = null,
+    /** Your block record for them, for unblocking. */
+    val blockUri: String? = null,
+    /** Blocked or muted through a moderation list, which unblocking or unmuting them doesn't change. */
+    val blockingByList: Boolean = false,
+    val mutedByList: Boolean = false,
 ) {
     val name get() = displayName?.takeIf { it.isNotBlank() } ?: handle
 }
@@ -98,6 +103,12 @@ data class Post(
     /** Null means no quote (or a cache written before availability was recorded). */
     val quoteAvailability: QuoteAvailability? = null,
     val replyDisabled: Boolean = false,
+    /** You've saved it (a private bookmark). */
+    val bookmarked: Boolean = false,
+    /** You've muted notifications from its thread. */
+    val threadMuted: Boolean = false,
+    /** Its author doesn't allow quotes from you. */
+    val embeddingDisabled: Boolean = false,
 ) {
     val hasMedia get() = images.isNotEmpty() || media.isNotEmpty() || card != null
 }
@@ -132,12 +143,27 @@ data class Profile(
     /** Live on Twitch, Streamplace and the like, with where to watch. */
     val liveUrl: String? = null,
     val followsYou: Boolean = false,
+    val knownFollowers: KnownFollowers? = null,
 )
 
-data class ThreadNode(val post: Post, val replies: List<ThreadNode>)
-data class Thread(val parents: List<Post>, val focus: ThreadNode)
+/** [gaps] are replies you can't see; [more] means the conversation goes on below what was loaded. */
+data class ThreadNode(val post: Post, val replies: List<ThreadNode>, val gaps: List<ThreadGap> = emptyList(), val more: Boolean = false)
+/** [above] is why the conversation starts partway, when the post before the first one can't be shown. */
+data class Thread(val parents: List<Post>, val focus: ThreadNode, val above: ThreadGap? = null)
 
-data class Notification(val reason: String, val author: Author, val subject: String?, val text: String?, val at: Instant?, val read: Boolean)
+data class Notification(
+    val reason: String,
+    val author: Author,
+    /** What it's about: your post that was liked, or replied to. */
+    val subject: String?,
+    val text: String?,
+    val at: Instant?,
+    val read: Boolean,
+    /** The like, follow or post that caused it. */
+    val uri: String? = null,
+    /** The new post itself, for replies, mentions, quotes and posts you asked to hear about. */
+    val post: Post? = null,
+)
 
 /** Your sign-in. [oauth] sessions came from Bluesky's sign-in page and sign each request (DPoP). */
 data class Session(val did: String, val handle: String, val access: String, val refresh: String, val pds: String, val oauth: Boolean = false, val tokenUrl: String? = null)
@@ -192,12 +218,18 @@ object Transient {
 class Atp(private val http: OkHttpClient, private val store: Store) {
     private val json = Json { ignoreUnknownKeys = true }
     /** Bluesky's own "Discover" feed. */
-    private val MANY = "\u0000"
+    internal val MANY = "\u0000"
     val discoverFeed = "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.generator/whats-hot"
 
     private val session get() = store.session.value
 
-    private suspend fun call(
+    /**
+     * One XRPC request. Feature areas add their endpoints as extensions in their own files (data/Atp*.kt).
+     * [proxy] names the service your server should forward to (such as a labeler, for reports).
+     * [sendQueued] means straight to Bluesky: a write isn't put in the outbox, and a read neither falls
+     * back to nor replaces the offline copy.
+     */
+    internal suspend fun call(
         method: String,
         nsid: String,
         params: Map<String, String?> = emptyMap(),
@@ -207,6 +239,7 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
         sendQueued: Boolean = false,
         expectedOwner: String? = null,
         attempt: Int = 0,
+        proxy: String? = null,
     ): JsonObject = withContext(Dispatchers.IO) {
         if (method == "POST" && !sendQueued && nsid in setOf("app.bsky.actor.putPreferences",
             "app.bsky.graph.muteActor", "app.bsky.graph.unmuteActor", "com.atproto.repo.putRecord")) {
@@ -222,7 +255,10 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
         val s = if (auth) requestSession else null
         if (expectedOwner != null && s?.let { it.did + "|" + it.pds } != expectedOwner)
             throw AtpException(401, "This saved action belongs to another account")
-        if (method == "GET" && !Graph.offline.available()) return@withContext Graph.offline.cached(cacheKey, namespace)
+        if (method == "GET" && !Graph.offline.available()) {
+            if (sendQueued) throw OfflineMessage("You're offline. Check your connection and try again.")
+            return@withContext Graph.offline.cached(cacheKey, namespace)
+        }
         if (body?.get("repo") != null && body.str("repo") != s?.did)
             throw AtpException(401, "This saved action belongs to a different account")
         val host = s?.pds ?: if (method == "GET") requestAppView.ifBlank { Settings.BLUESKY_APPVIEW } else store.settings.value.server
@@ -239,13 +275,14 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
             header("atproto-accept-labelers", (listOf("${Moderation.BLUESKY_LABELER};redact") + store.moderation.value.labelers).joinToString(", "))
             // A chosen AppView: your server forwards Bluesky calls there instead of to Bluesky's.
             val appView = requestAppView
-            if (s != null && appView.isNotBlank() && nsid.startsWith("app.bsky.")) header("atproto-proxy", "did:web:${appView.toHttpUrl().host}#bsky_appview")
+            if (s != null && proxy != null) header("atproto-proxy", proxy)
+            else if (s != null && appView.isNotBlank() && nsid.startsWith("app.bsky.")) header("atproto-proxy", "did:web:${appView.toHttpUrl().host}#bsky_appview")
             if (method == "POST") post((body ?: JsonObject(emptyMap())).toString().toRequestBody("application/json".toMediaType()))
         }.build()
         // A fresh request (and DPoP proof) for each retry, so a busy server can't turn into a replay.
         suspend fun again(): JsonObject {
             kotlinx.coroutines.delay(Transient.delaysMs[attempt])
-            return call(method, nsid, params, body, auth, retried, sendQueued, expectedOwner, attempt + 1)
+            return call(method, nsid, params, body, auth, retried, sendQueued, expectedOwner, attempt + 1, proxy)
         }
         val response = try {
             http.newCall(req).execute()
@@ -264,19 +301,19 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
                 BskyOAuth.remember(url.toString(), resp)
                 val challenge = resp.header("WWW-Authenticate").orEmpty()
                 // The PDS wants a fresh nonce: try again with it.
-                if (resp.code == 401 && challenge.contains("use_dpop_nonce") && !retried) return@withContext call(method, nsid, params, body, auth, retried = true, sendQueued = sendQueued, expectedOwner = expectedOwner)
+                if (resp.code == 401 && challenge.contains("use_dpop_nonce") && !retried) return@withContext call(method, nsid, params, body, auth, retried = true, sendQueued = sendQueued, expectedOwner = expectedOwner, proxy = proxy)
                 // The access token ran out: refresh it and try again.
                 if (resp.code == 401 && (challenge.contains("invalid_token") || obj.str("error") == "invalid_token") && !retried) {
                     refreshSession(s)
-                    return@withContext call(method, nsid, params, body, auth, retried = true, sendQueued = sendQueued, expectedOwner = expectedOwner)
+                    return@withContext call(method, nsid, params, body, auth, retried = true, sendQueued = sendQueued, expectedOwner = expectedOwner, proxy = proxy)
                 }
             }
             if (resp.code == 400 && obj.str("error") == "ExpiredToken" && s != null && !retried) {
                 refreshSession(s)
-                return@withContext call(method, nsid, params, body, auth, retried = true, sendQueued = sendQueued, expectedOwner = expectedOwner)
+                return@withContext call(method, nsid, params, body, auth, retried = true, sendQueued = sendQueued, expectedOwner = expectedOwner, proxy = proxy)
             }
             if (!resp.isSuccessful) throw AtpException(resp.code, obj.str("message") ?: obj.str("error") ?: Transient.message(resp.code), obj.str("error"))
-            if (method == "GET") Graph.offline.remember(cacheKey, obj, namespace)
+            if (method == "GET" && !sendQueued) Graph.offline.remember(cacheKey, obj, namespace)
             obj
         }
     }
@@ -369,7 +406,7 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
 
     // ---- Moderation preferences (kept in your account, shared with every Bluesky app) ----
 
-    private val prefType = "app.bsky.actor.defs#"
+    internal val prefType = "app.bsky.actor.defs#"
 
     /** Your account's moderation preferences. */
     suspend fun moderationPrefs(): Moderation.Prefs {
@@ -404,11 +441,14 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
         )
     }
 
+    /** Held while preferences are read, changed and written back, as each write replaces all of them. */
+    internal val preferencesLock = kotlinx.coroutines.sync.Mutex()
+
     /**
      * Saves moderation preferences to your account. Preferences this app doesn't manage (saved
      * feeds, interests, and so on) are kept as they are.
      */
-    suspend fun saveModerationPrefs(p: Moderation.Prefs) {
+    suspend fun saveModerationPrefs(p: Moderation.Prefs): Unit = preferencesLock.withLock {
         requireSession()
         val managed = setOf("adultContentPref", "mutedWordsPref", "hiddenPostsPref").map { prefType + it }
         val current = (call("GET", "app.bsky.actor.getPreferences")["preferences"] as? JsonArray).orEmpty().mapNotNull { it.obj }
@@ -451,10 +491,6 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
         call("POST", "app.bsky.actor.putPreferences", body = buildJsonObject { put("preferences", JsonArray(kept + ours)) })
     }
 
-    /** Accounts you've muted. */
-    suspend fun mutes(): List<Author> =
-        (call("GET", "app.bsky.graph.getMutes", mapOf("limit" to "100"))["mutes"] as? JsonArray).orEmpty().mapNotNull { it.obj?.let(::parseAuthor) }
-
     suspend fun mute(did: String) { call("POST", "app.bsky.graph.muteActor", body = buildJsonObject { put("actor", did) }) }
     suspend fun unmute(did: String) { call("POST", "app.bsky.graph.unmuteActor", body = buildJsonObject { put("actor", did) }) }
 
@@ -473,8 +509,7 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
     suspend fun pinnedFeeds(): List<PinnedFeed> {
         if (session == null) return listOf(PinnedFeed("feed", discoverFeed, "Discover"))
         val prefs = (call("GET", "app.bsky.actor.getPreferences")["preferences"] as? JsonArray).orEmpty().mapNotNull { it.obj }
-        val saved = prefs.lastOrNull { it.str("\$type") == prefType + "savedFeedsPrefV2" }?.get("items") as? JsonArray
-        val pinned = saved.orEmpty().mapNotNull { it.obj }.filter { (it["pinned"] as? JsonPrimitive)?.content == "true" }
+        val pinned = SavedFeeds.entries(prefs, discoverFeed).mapNotNull { it.obj }.filter { (it["pinned"] as? JsonPrimitive)?.content == "true" }
             .mapNotNull { o -> (o.str("type") ?: return@mapNotNull null) to (o.str("value") ?: return@mapNotNull null) }
         if (pinned.isEmpty()) return listOf(PinnedFeed("timeline", "following", "Following"), PinnedFeed("feed", discoverFeed, "Discover"))
         val feedUris = pinned.filter { it.first == "feed" }.map { it.second }
@@ -511,26 +546,19 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
     suspend fun profile(actor: String): Profile = parseProfile(call("GET", "app.bsky.actor.getProfile", mapOf("actor" to actor)))
 
     suspend fun thread(uri: String): Thread {
-        val t = call("GET", "app.bsky.feed.getPostThread", mapOf("uri" to uri, "depth" to "6", "parentHeight" to "20"))["thread"].obj
+        val t = call("GET", "app.bsky.feed.getPostThread", mapOf("uri" to uri, "depth" to "$threadDepth", "parentHeight" to "20"))["thread"].obj
             ?: throw AtpException(404, "Post not found")
-        val parents = mutableListOf<Post>()
-        var p = t["parent"].obj
-        while (p != null && p["post"] != null) {
-            p["post"].obj?.let(::parsePost)?.let { parents.add(0, it) }
-            p = p["parent"].obj
-        }
-        return Thread(parents, parseNode(t) ?: throw AtpException(404, "Post not found"))
+        val parse = ThreadParse(threadDepth, ::parsePost)
+        return parse.thread(t) ?: throw AtpException(404,
+            if (parse.gap(t) == ThreadGap.BLOCKED) "You can't see this post because one of you has blocked the other" else "Post not found")
     }
 
-    private fun parseNode(o: JsonObject): ThreadNode? {
-        val post = o["post"].obj?.let(::parsePost) ?: return null
-        val replies = (o["replies"] as? JsonArray).orEmpty().mapNotNull { it.obj?.let(::parseNode) }
-            .sortedByDescending { it.post.likeCount }
-        return ThreadNode(post, replies)
-    }
+    /** Levels of replies loaded at once; "Continue this thread" opens the rest. */
+    private val threadDepth = 6
 
-    suspend fun searchPosts(q: String, cursor: String? = null, latest: Boolean = false): Page<Post> {
-        val o = call("GET", "app.bsky.feed.searchPosts", mapOf("q" to q, "limit" to "30", "cursor" to cursor, "sort" to if (latest) "latest" else "top"))
+    /** [filters] come from [SearchFilters.parameters]. */
+    suspend fun searchPosts(q: String, cursor: String? = null, latest: Boolean = false, filters: Map<String, String> = emptyMap()): Page<Post> {
+        val o = call("GET", "app.bsky.feed.searchPosts", PostSearch.parameters(q, cursor, latest, filters))
         return Page((o["posts"] as? JsonArray).orEmpty().mapNotNull { it.obj?.let(::parsePost) }, o.str("cursor"))
     }
 
@@ -544,15 +572,7 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
         val o = call("GET", "app.bsky.notification.listNotifications", mapOf("limit" to "40", "cursor" to cursor, "reasons" to reasons.takeIf { it.isNotEmpty() }?.joinToString(MANY)),
             expectedOwner = owner)
         val items = (o["notifications"] as? JsonArray).orEmpty().mapNotNull { e ->
-            val n = e.obj ?: return@mapNotNull null
-            Notification(
-                reason = n.str("reason") ?: "",
-                author = parseAuthor(n["author"].obj ?: return@mapNotNull null) ?: return@mapNotNull null,
-                subject = n.str("reasonSubject") ?: n.str("uri"),
-                text = n["record"].obj.str("text"),
-                at = n.str("indexedAt")?.let { runCatching { Instant.parse(it) }.getOrNull() },
-                read = n["isRead"].bool == true,
-            )
+            e.obj?.let { NotificationRules.parse(it, ::parseAuthor, ::parsePost) }
         }
         return Page(items, o.str("cursor"))
     }
@@ -568,12 +588,16 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
 
     internal suspend fun sendSaved(write: SavedWrite) {
         if (Graph.offline.owner() != write.owner) throw AtpException(401, "Different account")
-        call("POST", write.endpoint, body = write.body, sendQueued = true, expectedOwner = write.owner)
+        try {
+            call("POST", write.endpoint, body = write.body, sendQueued = true, expectedOwner = write.owner)
+        } catch (e: AtpException) {
+            if (!alreadyApplied(write)) throw e
+        }
     }
 
-    private fun requireSession() = session ?: throw AtpException(401, "Sign in to do that")
+    internal fun requireSession() = session ?: throw AtpException(401, "Sign in to do that")
 
-    private suspend fun createRecord(collection: String, record: JsonObject): String {
+    internal suspend fun createRecord(collection: String, record: JsonObject): String {
         val s = requireSession()
         val key = RecordKeys.next()
         val body = buildJsonObject {
@@ -583,7 +607,7 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
         return "at://"+s.did+"/"+collection+"/"+key
     }
 
-    private suspend fun deleteRecord(uri: String) {
+    internal suspend fun deleteRecord(uri: String) {
         val s = requireSession()
         val (collection, rkey) = uri.removePrefix("at://").split("/").let { it[1] to it[2] }
         require(uri.startsWith("at://"+s.did+"/")) { "This action belongs to another account" }
@@ -609,8 +633,8 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
         store.rememberDeletedPost(uri)
     }
 
-    private fun subject(p: Post) = buildJsonObject { put("uri", p.uri); put("cid", p.cid) }
-    private fun now() = Instant.now().toString()
+    internal fun subject(p: Post) = buildJsonObject { put("uri", p.uri); put("cid", p.cid) }
+    internal fun now() = Instant.now().toString()
 
     suspend fun like(p: Post): String = createRecord("app.bsky.feed.like", buildJsonObject {
         put("\$type", "app.bsky.feed.like"); put("subject", subject(p)); put("createdAt", now())
@@ -702,7 +726,8 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
     /** A picture to attach: the uploaded blob, its alt text and size. */
     data class Attachment(val blob: JsonObject, val alt: String, val width: Int, val height: Int)
 
-    suspend fun post(text: String, replyTo: Post? = null, images: List<Attachment> = emptyList()): String {
+    suspend fun post(text: String, replyTo: Post? = null, images: List<Attachment> = emptyList(),
+        quote: Ref? = null, langs: List<String> = emptyList(), gate: PostGate? = null): String {
         check(replyTo?.replyDisabled != true) { "Replies are restricted on this post" }
         val facets = RichText.detect(text).mapNotNull { f ->
             val feature = when (f.kind) {
@@ -722,23 +747,13 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
                 putJsonArray("features") { add(feature) }
             }
         }
-        return createRecord("app.bsky.feed.post", buildJsonObject {
+        return createPost(buildJsonObject {
             put("\$type", "app.bsky.feed.post")
             put("text", text)
             put("createdAt", now())
             if (facets.isNotEmpty()) put("facets", JsonArray(facets))
-            if (images.isNotEmpty()) putJsonObject("embed") {
-                put("\$type", "app.bsky.embed.images")
-                putJsonArray("images") {
-                    images.forEach { a ->
-                        add(buildJsonObject {
-                            put("image", a.blob)
-                            put("alt", a.alt)
-                            putJsonObject("aspectRatio") { put("width", a.width); put("height", a.height) }
-                        })
-                    }
-                }
-            }
+            if (langs.isNotEmpty()) put("langs", JsonArray(langs.map { JsonPrimitive(it) }))
+            PostRecords.embed(images, quote)?.let { put("embed", it) }
             if (replyTo != null) {
                 val root = replyTo.replyRoot ?: Ref(replyTo.uri, replyTo.cid)
                 putJsonObject("reply") {
@@ -746,7 +761,8 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
                     put("parent", subject(replyTo))
                 }
             }
-        })
+        // Limits belong to the start of a conversation, never to a reply.
+        }, gate.takeIf { replyTo == null })
     }
 
     // ---- Parsing ----
@@ -755,7 +771,7 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
         recordState = { collection, uri, value -> Graph.offline.recordState(collection, uri, value) },
         unknown = { CompatibilityRuntime.bluesky.record(it) },
     )
-    private fun feedPage(o: JsonObject) = parser.feedPage(o)
+    internal fun feedPage(o: JsonObject) = parser.feedPage(o)
     fun parseAuthor(o: JsonObject) = parser.parseAuthor(o)
     fun parsePost(o: JsonObject) = parser.parsePost(o)
 
@@ -776,6 +792,7 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
             if (st.str("status") == "app.bsky.actor.status#live" && active) st["embed"].obj?.get("external").obj.str("uri") else null
         },
         followsYou = o["viewer"].obj.str("followedBy") != null,
+        knownFollowers = KnownFollowers.parse(o["viewer"].obj, ::parseAuthor),
     )
 
 
@@ -786,7 +803,7 @@ internal val JsonElement?.obj get() = this as? JsonObject
 internal fun JsonObject?.str(key: String) = (this?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
 internal fun JsonObject?.int(key: String) = (this?.get(key) as? JsonPrimitive)?.content?.toIntOrNull() ?: 0
 internal val JsonElement?.bool get() = (this as? JsonPrimitive)?.content?.toBooleanStrictOrNull()
-private fun JsonArray?.orEmpty(): List<JsonElement> = this ?: emptyList()
+internal fun JsonArray?.orEmpty(): List<JsonElement> = this ?: emptyList()
 
 /** "3m", "5h", "2d", or a date for anything older, the way Bluesky shows times. */
 fun shortAgo(at: Instant?): String {

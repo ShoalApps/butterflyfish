@@ -136,4 +136,53 @@ class RichTextTest {
         assertEquals("https://shoalapps.github.io", found[1].value)
         assertEquals("android", found[2].value)
     }
+
+    private fun links(text: String) = RichText.detect(text).filter { it.kind == Facet.Kind.LINK }
+        .map { text.substring(it.start, it.end) to it.value }
+
+    @Test fun bareDomainsBecomeLinksWithoutTheirPunctuation() {
+        assertEquals(listOf("example.com" to "https://example.com"), links("Have a look at example.com."))
+        assertEquals(listOf("bbc.co.uk/news" to "https://bbc.co.uk/news"), links("(see bbc.co.uk/news)"))
+        assertEquals(listOf("en.wikipedia.org/wiki/Fish_(food)" to "https://en.wikipedia.org/wiki/Fish_(food)"), links("en.wikipedia.org/wiki/Fish_(food), really"))
+        assertEquals(listOf("shoalapps.github.io", "bsky.app/a?b=c"), links("shoalapps.github.io and bsky.app/a?b=c!").map { it.first })
+        assertEquals(listOf("localtest.dev:8080/x"), links("localtest.dev:8080/x").map { it.first })
+        assertEquals(listOf("EXAMPLE.COM"), links("EXAMPLE.COM").map { it.first })
+    }
+
+    @Test fun endingsThatAreAlsoFilesOrWordsNeedMoreToGoOn() {
+        assertEquals(listOf("youtu.be/abc", "docs.rs/tokio", "www.trenitalia.it"),
+            links("youtu.be/abc docs.rs/tokio www.trenitalia.it").map { it.first })
+        assertTrue(links("main.rs setup.py README.md build.sh main.rs#L10 yes.no ok.so").isEmpty())
+    }
+
+    @Test fun ordinaryWritingIsNotLinked() {
+        listOf("e.g. this", "i.e. that", "version 1.2.3 or v2.0.1", "costs 3.50", "10.30pm", "photo.jpeg", "index.html", "node.js",
+            "the end.In fact", "wait...what", "a.b.c", "ASP.NET", "src/app.dev", "and/or", "U.S.A.", "com", ".com", "http.com-ish").forEach {
+            assertEquals(it, emptyList<Pair<String, String>>(), links(it))
+        }
+    }
+
+    @Test fun emailsAndHandlesAreNotTurnedIntoSites() {
+        listOf("me@example.com", "first.last.co@example.com", "team.dev+news@mail.example.org", "@alice.bsky.social", "münchen.de").forEach {
+            assertEquals(it, emptyList<Pair<String, String>>(), links(it))
+        }
+        assertEquals(listOf(Facet.Kind.MENTION), RichText.detect("@alice.example.com").map { it.kind })
+    }
+
+    @Test fun aFullAddressIsLinkedOnceAndCodeStaysCode() {
+        assertEquals(listOf("https://example.com/other.com"), links("https://example.com/other.com").map { it.first })
+        assertTrue(links("`example.com` and\n```\ncurl example.org\n```").isEmpty())
+    }
+
+    @Test fun bareLinkOffsetsAreRightAfterEmoji() {
+        val text = "🐟🐟 é example.com"
+        val found = RichText.detect(text).single()
+        val start = RichText.byteIndex(text, found.start)
+        val end = RichText.byteIndex(text, found.end)
+        assertEquals(12, start)
+        assertEquals("example.com", text.toByteArray().copyOfRange(start, end).decodeToString())
+        val shown = RichText.parse(text, listOf(Facet(start, end, Facet.Kind.LINK, found.value))).single() as RichText.Paragraph
+        val span = shown.spans.single()
+        assertEquals("example.com", shown.text.substring(span.start, span.end))
+    }
 }

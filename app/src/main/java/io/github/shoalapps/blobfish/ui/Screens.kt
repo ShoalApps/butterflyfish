@@ -37,7 +37,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DynamicFeed
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.PersonAdd
@@ -45,6 +48,7 @@ import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwitchAccount
+import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -112,6 +116,7 @@ import io.github.shoalapps.blobfish.Graph
 import io.github.shoalapps.blobfish.data.TwitterParse
 import io.github.shoalapps.blobfish.data.Moderation
 import io.github.shoalapps.blobfish.data.AtpException
+import io.github.shoalapps.blobfish.data.actorLikes
 import io.github.shoalapps.blobfish.data.Author
 import io.github.shoalapps.blobfish.data.FeedItem
 import io.github.shoalapps.blobfish.data.Notification
@@ -122,7 +127,9 @@ import io.github.shoalapps.blobfish.data.LEGACY_DRAFT_ID
 import io.github.shoalapps.blobfish.data.Profile
 import io.github.shoalapps.blobfish.data.Thread
 import io.github.shoalapps.blobfish.data.ThreadNode
+import io.github.shoalapps.blobfish.data.checkQuotable
 import io.github.shoalapps.blobfish.data.compact
+import io.github.shoalapps.blobfish.data.suggestPeople
 import io.github.shoalapps.blobfish.data.shortAgo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
@@ -215,6 +222,11 @@ fun <T> PagedList(
     modifier: Modifier = Modifier,
     header: LazyListScope.() -> Unit = {},
     empty: String = "Nothing here yet",
+    state: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(),
+    /** The tab this list is on: tapping it again goes to the top, then refreshes. */
+    tab: String? = null,
+    /** Lays the items out itself, for lists that show several in one row. */
+    rows: (LazyListScope.(List<T>) -> Unit)? = null,
     row: @Composable (T) -> Unit,
 ) {
     val online by Graph.offline.online.collectAsState()
@@ -223,8 +235,8 @@ fun <T> PagedList(
         if (online && wasOffline) vm.refresh()
         wasOffline = !online
     }
-    val state = rememberLazyListState()
-    val nearEnd by remember { derivedStateOf { (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= state.layoutInfo.totalItemsCount - 6 } }
+    if (tab != null) OnTabReselected(tab) { if (!state.glideToTop()) vm.refresh() }
+    val nearEnd by remember(state) { derivedStateOf { (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= state.layoutInfo.totalItemsCount - 6 } }
     LaunchedEffect(vm, nearEnd, vm.hasMore, vm.items.size, online) {
         if (online && nearEnd && vm.hasMore && vm.pageError == null) vm.loadMore()
     }
@@ -239,7 +251,7 @@ fun <T> PagedList(
                 vm.items.isEmpty() -> item { Message(empty) }
                 else -> {
                     vm.error?.let { error -> item { Message(error, "Try again") { vm.refresh() } } }
-                    items(vm.items) { row(it) }
+                    if (rows != null) rows(vm.items) else items(vm.items) { row(it) }
                     when {
                         vm.loadingMore -> item { CenterLoading() }
                         vm.pageError != null -> item { Message(vm.pageError!!, "Try again") { vm.loadMore() } }
@@ -251,11 +263,13 @@ fun <T> PagedList(
 }
 
 @Composable
-private fun FeedRow(item: FeedItem, nav: Nav, following: Boolean = false) {
+internal fun FeedRow(item: FeedItem, nav: Nav, following: Boolean = false) {
     val prefs = Graph.store.moderation.collectAsState().value
     // Reply, repost and quote options are for the Following timeline only, as in Bluesky's app.
     if (following && Moderation.hiddenInFeed(item, prefs)) return
     if (Moderation.decide(item.post, prefs, Graph.store.session.value != null) is Moderation.Decision.Hide) return
+    // Bluesky leaves these out of a fresh feed; one already on screen has to drop them itself.
+    if (item.repostedBy?.let(prefs.relations::hides) == true) return
     val parent = item.parent?.takeUnless {
         !TwitterParse.isTwitter(item.post.author.did) && Graph.store.settings.value.nsfwOnly && !Moderation.isNsfw(it)
     }
@@ -273,7 +287,7 @@ private fun FeedRow(item: FeedItem, nav: Nav, following: Boolean = false) {
 // ---------------- Home ----------------
 
 @Composable
-fun HomeScreen(nav: Nav, onSearch: () -> Unit, onCompose: () -> Unit, onDrafts: () -> Unit) {
+fun HomeScreen(nav: Nav, onSearch: () -> Unit, onCompose: () -> Unit, onDrafts: () -> Unit, onFeeds: () -> Unit = {}) {
     val session by Graph.store.session.collectAsState()
     val feedGeneration by Graph.store.feedGeneration.collectAsState()
     val settings by Graph.store.settings.collectAsState()
@@ -281,27 +295,48 @@ fun HomeScreen(nav: Nav, onSearch: () -> Unit, onCompose: () -> Unit, onDrafts: 
     val owner = session?.let { it.did + "|" + it.pds }
     val hasDrafts = remember(owner, draftChanges) { owner?.let { Graph.drafts.list(it).isNotEmpty() } == true }
     // Your pinned feeds as tabs, in the order you set in Bluesky, like Bluesky's home.
-    val feeds by produceState(listOf(io.github.shoalapps.blobfish.data.Atp.PinnedFeed("feed", Graph.atp.discoverFeed, "Discover")), owner, settings.appView) {
-        value = listOf(io.github.shoalapps.blobfish.data.Atp.PinnedFeed("feed", Graph.atp.discoverFeed, "Discover"))
-        runCatching { Graph.atp.pinnedFeeds() }.onSuccess { if (it.isNotEmpty()) value = it }
+    // Until Bluesky answers, the tabs from last time; a change on the Feeds screen fetches them again.
+    val feedsSaved by io.github.shoalapps.blobfish.data.SavedFeedsSync.saves.collectAsState()
+    var feeds by remember(owner, settings.appView) {
+        mutableStateOf(owner?.let { io.github.shoalapps.blobfish.data.LocalChoices.homeFeeds(it) }.orEmpty().ifEmpty {
+            listOf(io.github.shoalapps.blobfish.data.Atp.PinnedFeed("feed", Graph.atp.discoverFeed, "Discover"))
+        })
+    }
+    LaunchedEffect(owner, settings.appView, feedsSaved) {
+        val latest = runCatching { Graph.atp.pinnedFeeds() }.getOrNull().orEmpty()
+        ensureActive()
+        if (latest.isNotEmpty() && Graph.offline.owner() == owner) {
+            feeds = latest
+            if (owner != null) io.github.shoalapps.blobfish.data.LocalChoices.saveHomeFeeds(owner, latest)
+        }
     }
     val hiddenFollows by Graph.store.hiddenFollows.collectAsState()
     val homeFeeds = remember(feeds, hiddenFollows.isNotEmpty()) {
         if (hiddenFollows.isEmpty()) feeds
         else feeds + io.github.shoalapps.blobfish.data.Atp.PinnedFeed("hidden", "", "Hidden follows")
     }
-    var tab by remember(homeFeeds, owner) { mutableStateOf(0) }
+    // Remembered by feed rather than position, on this phone, for each account.
+    var selectedFeed by remember(owner) { mutableStateOf(io.github.shoalapps.blobfish.data.LocalChoices.homeTab(owner)) }
+    val tab = io.github.shoalapps.blobfish.data.HomeTabs.index(homeFeeds, selectedFeed)
+    fun selectTab(feed: io.github.shoalapps.blobfish.data.Atp.PinnedFeed) {
+        val key = io.github.shoalapps.blobfish.data.HomeTabs.key(feed)
+        selectedFeed = key
+        io.github.shoalapps.blobfish.data.LocalChoices.saveHomeTab(owner, key)
+    }
     Scaffold(
         contentWindowInsets = WindowInsets(0),
         topBar = {
             Column {
                 TopAppBar(
                     title = { Wordmark() },
-                    actions = { IconButton(onClick = onSearch) { Icon(Icons.Rounded.Search, "Search") } },
+                    actions = {
+                        IconButton(onClick = onFeeds) { Icon(Icons.Rounded.DynamicFeed, "Feeds") }
+                        IconButton(onClick = onSearch) { Icon(Icons.Rounded.Search, "Search") }
+                    },
                 )
                 if (homeFeeds.size > 1) {
                     androidx.compose.material3.PrimaryScrollableTabRow(selectedTabIndex = tab.coerceIn(0, homeFeeds.lastIndex), edgePadding = 12.dp) {
-                        homeFeeds.forEachIndexed { i, f -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(f.name, localise = f.kind == "hidden", maxLines = 1) }) }
+                        homeFeeds.forEachIndexed { i, f -> Tab(selected = tab == i, onClick = { selectTab(f) }, text = { Text(f.name, localise = f.kind == "hidden", maxLines = 1) }) }
                     }
                 }
             }
@@ -337,7 +372,7 @@ fun HomeScreen(nav: Nav, onSearch: () -> Unit, onCompose: () -> Unit, onDrafts: 
                     }
                 }
             }
-            ReadingFeedList(vm, bluesky = true, empty = if (f.kind == "timeline") "Follow some people to fill your timeline" else "Nothing here yet") { FeedRow(it, nav, following = f.kind == "timeline") }
+            ReadingFeedList(vm, bluesky = true, empty = if (f.kind == "timeline") "Follow some people to fill your timeline" else "Nothing here yet", tab = "home") { FeedRow(it, nav, following = f.kind == "timeline") }
         }
     }
 }
@@ -361,7 +396,7 @@ private fun HiddenFollowsFeed(people: Map<String, String>, owner: String?, appVi
             }
         }
         androidx.compose.runtime.key(actor, owner, appView) {
-            ReadingFeedList(vm, bluesky = true, empty = "No public posts found", headerCount = 1, header = {
+            ReadingFeedList(vm, bluesky = true, empty = "No public posts found", tab = "home", headerCount = 1, header = {
                 item {
                     TextButton(onClick = { Graph.store.toggleHiddenFollow(actor, people.getValue(actor)) }) {
                         Text("Remove hidden follow")
@@ -402,6 +437,13 @@ class SearchVm : ViewModel() {
     var pageError by mutableStateOf<String?>(null); private set
     var peopleCursor by mutableStateOf<String?>(null); private set
     var peopleLoadingMore by mutableStateOf(false); private set
+    /** You're part-way through a new search, so suggestions show instead of the last results. */
+    var typing by mutableStateOf(false); private set
+    var suggestions by mutableStateOf<List<Author>>(emptyList()); private set
+    var filters by mutableStateOf(io.github.shoalapps.blobfish.data.SearchFilters()); private set
+    private var filterParameters: Map<String, String> = emptyMap()
+    private var suggestJob: kotlinx.coroutines.Job? = null
+    private var openedWith: String? = null
     private var submittedQuery = ""
     private var peopleJob: kotlinx.coroutines.Job? = null
     private var postsJob: kotlinx.coroutines.Job? = null
@@ -411,9 +453,42 @@ class SearchVm : ViewModel() {
         if (submitted.isEmpty()) return
         query = q
         submittedQuery = submitted
+        typing = false
+        suggestJob?.cancel()
         searched = true
         refreshPosts()
         refreshPeople()
+    }
+
+    /** Runs the search a link asked for, once: coming back to it later keeps whatever you searched for since. */
+    fun open(q: String) {
+        if (openedWith == q) return
+        openedWith = q
+        search(q)
+    }
+
+    fun type(text: String) {
+        query = text
+        typing = true
+        // Each keystroke cancels the last lookup, so an old answer can't replace a newer one.
+        suggestJob?.cancel()
+        suggestions = emptyList()
+        val typed = text.trim().removePrefix("@")
+        // Tags and quoted phrases aren't people.
+        if (typed.isEmpty() || typed.startsWith("#") || typed.startsWith("\"")) return
+        suggestJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(250)
+            suggestions = try { Graph.atp.suggestPeople(typed) }
+                catch (e: CancellationException) { throw e }
+                // The search itself will say what's wrong.
+                catch (_: Exception) { emptyList() }
+        }
+    }
+
+    fun filterPosts(changed: io.github.shoalapps.blobfish.data.SearchFilters) {
+        if (filters == changed) return
+        filters = changed
+        if (searched) refreshPosts()
     }
 
     fun refreshPeople() {
@@ -462,6 +537,7 @@ class SearchVm : ViewModel() {
         postsJob?.cancel()
         posts = emptyList()
         postCursor = null
+        filterParameters = filters.parameters()
         error = null
         loadingMore = false
         loading = true
@@ -478,10 +554,11 @@ class SearchVm : ViewModel() {
     private fun requestPosts(cursor: String?) {
         val submitted = submittedQuery
         val showLatest = latest
+        val narrowed = filterParameters
         pageError = null
         postsJob = viewModelScope.launch {
             try {
-                val page = Graph.atp.searchPosts(submitted, cursor, showLatest)
+                val page = Graph.atp.searchPosts(submitted, cursor, showLatest, narrowed)
                 ensureActive()
                 posts = (posts + page.items).distinctBy { it.uri }
                 postCursor = page.cursor?.takeUnless { it == cursor }
@@ -502,7 +579,10 @@ class SearchVm : ViewModel() {
 
 @Composable
 fun SearchScreen(nav: Nav, onBack: () -> Unit, initial: String? = null, vm: SearchVm = viewModel()) {
-    LaunchedEffect(initial) { if (initial != null && vm.query != initial) vm.search(initial) }
+    LaunchedEffect(initial) { if (initial != null) vm.open(initial) }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    // Searches you make yourself are remembered; tags and links you tap aren't.
+    val submit = { q: String -> focus.clearFocus(); io.github.shoalapps.blobfish.data.LocalChoices.addSearch(q); vm.search(q) }
     val settings by Graph.store.settings.collectAsState()
     val prefs by Graph.store.moderation.collectAsState()
     val signedIn = Graph.store.session.collectAsState().value != null
@@ -516,6 +596,11 @@ fun SearchScreen(nav: Nav, onBack: () -> Unit, initial: String? = null, vm: Sear
     val online by Graph.offline.online.collectAsState()
     var tab by remember { mutableStateOf(0) }
     val listState = if (tab == 0) postListState else peopleListState
+    OnTabReselected("search") {
+        if (!listState.glideToTop() && vm.searched) {
+            if (tab == 0) vm.refreshPosts() else vm.refreshPeople()
+        }
+    }
     val nearEnd by remember(listState) {
         derivedStateOf {
             val layout = listState.layoutInfo
@@ -544,30 +629,34 @@ fun SearchScreen(nav: Nav, onBack: () -> Unit, initial: String? = null, vm: Sear
                     title = {
                         OutlinedTextField(
                             value = vm.query,
-                            onValueChange = { vm.query = it },
+                            onValueChange = vm::type,
                             placeholder = { Text("Search Bluesky") },
+                            trailingIcon = { if (vm.query.isNotEmpty()) IconButton(onClick = { vm.type("") }) { Icon(Icons.Rounded.Close, "Clear search") } },
                             singleLine = true,
                             shape = RoundedCornerShape(28.dp),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = { vm.search() }),
+                            keyboardActions = KeyboardActions(onSearch = { submit(vm.query) }),
                             modifier = Modifier.fillMaxWidth().padding(end = 12.dp),
                         )
                     },
                 )
-                PrimaryTabRow(selectedTabIndex = tab) {
+                if (vm.searched && !vm.typing) PrimaryTabRow(selectedTabIndex = tab) {
                     Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Posts") })
                     Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("People") })
                 }
             }
         },
     ) { pad ->
+        if (vm.query.isBlank() && (vm.typing || (!vm.searched && initial == null))) {
+            SearchStart(nav, Modifier.padding(top = pad.calculateTopPadding()), onSearch = submit)
+            return@Scaffold
+        }
+        if (vm.typing) {
+            SearchSuggestions(vm.query, vm.suggestions, nav, Modifier.padding(top = pad.calculateTopPadding())) { submit(vm.query) }
+            return@Scaffold
+        }
         LazyColumn(Modifier.fillMaxSize().padding(top = pad.calculateTopPadding()).wrapContentWidth().widthIn(max = 680.dp), state = listState, contentPadding = PaddingValues(bottom = 96.dp)) {
-            if (tab == 0 && vm.searched) item {
-                Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.material3.FilterChip(selected = !vm.latest, onClick = { vm.sortPosts(false) }, label = { Text("Top") })
-                    androidx.compose.material3.FilterChip(selected = vm.latest, onClick = { vm.sortPosts(true) }, label = { Text("Latest") })
-                }
-            }
+            if (tab == 0 && vm.searched) item { PostSearchChips(vm) }
             when {
                 (if (tab == 0) vm.loading else vm.peopleLoading) -> item { CenterLoading() }
                 tab == 0 && vm.error != null -> item { Message(vm.error!!, "Try again", vm::refreshPosts) }
@@ -575,6 +664,7 @@ fun SearchScreen(nav: Nav, onBack: () -> Unit, initial: String? = null, vm: Sear
                 vm.searched && tab == 0 && posts.isEmpty() -> item { Message(when {
                     scanningFilteredPages && online && vm.postCursor != null && vm.pageError == null -> "Looking for NSFW posts…"
                     settings.nsfwOnly -> "No matching NSFW posts"
+                    vm.filters.active -> "No posts found. Try taking off a filter."
                     else -> "No posts found. Try another search."
                 }) }
                 vm.searched && tab == 1 && vm.people.isEmpty() -> item { Message("No people found. Try another search.") }
@@ -648,21 +738,42 @@ fun NotificationsScreen(nav: Nav, onSignIn: () -> Unit) {
                 val scope = rememberCoroutineScope()
                 val context = LocalContext.current
                 val online by Graph.offline.online.collectAsState()
-                var seenAt by remember(owner) { mutableStateOf<java.time.Instant?>(null) }
+                val seenAt = NotificationBadge.seenAt(owner)
                 var saving by remember(owner) { mutableStateOf(false) }
                 fun isRead(notification: Notification) = notification.read ||
                     (notification.at?.let { time -> seenAt?.let { !time.isAfter(it) } } == true)
                 val newest = vm.items.mapNotNull { it.at }.maxOrNull()
                 val hasUnread = vm.items.any { it.at != null && !isRead(it) }
+                // People you've just blocked or muted leave the list straight away.
+                val relations = Graph.store.moderation.collectAsState().value.relations
+                val groups = remember(vm.items, seenAt, relations) {
+                    io.github.shoalapps.blobfish.data.NotificationRules.group(vm.items.filterNot { relations.hides(it.author) }.map { it.copy(read = isRead(it)) })
+                }
+                val unread = NotificationBadge.count(owner)
+                LaunchedEffect(owner) {
+                    // You're looking at them now, so they needn't wait in the notification shade.
+                    io.github.shoalapps.blobfish.Alerts.clear(context)
+                    NotificationBadge.refresh(owner)
+                }
                 androidx.compose.runtime.key(owner, selected) {
-                    PagedList(vm, empty = "No notifications in this view", header = {
+                    val listState = rememberLazyListState()
+                    LaunchedEffect(vm, unread) {
+                        // The badge knows of more than this list shows: fetch them, unless you're reading further down.
+                        // (The offline note is the first item and usually takes no space.)
+                        if (selected == NotificationFilter.All && !vm.loading && listState.isAtTop(leading = 1) &&
+                            unread > vm.items.count { !isRead(it) }) vm.refresh()
+                    }
+                    PagedList(vm, empty = "No notifications in this view", state = listState, tab = "notifications", rows = {
+                        items(groups) { NotificationGroupRow(it, nav) }
+                    }, header = {
                         if (selected == NotificationFilter.All && newest != null && hasUnread) item {
                             TextButton(enabled = online && !saving, onClick = {
                                 saving = true
                                 scope.launch {
                                     try {
                                         Graph.atp.markNotificationsRead(newest, owner)
-                                        seenAt = newest
+                                        NotificationBadge.markedRead(owner, newest)
+                                        io.github.shoalapps.blobfish.Alerts.clear(context)
                                     } catch (e: CancellationException) {
                                         throw e
                                     } catch (e: Exception) {
@@ -673,42 +784,8 @@ fun NotificationsScreen(nav: Nav, onSignIn: () -> Unit) {
                                 }
                             }) { Text(if (saving) "Marking as read…" else "Mark all as read") }
                         }
-                    }) { notification ->
-                        NotificationRow(notification.copy(read = isRead(notification)), nav)
-                    }
+                    }) {}
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun NotificationRow(n: Notification, nav: Nav) {
-    val (icon, verb) = when (n.reason) {
-        "like", "like-via-repost" -> Icons.Rounded.Favorite to "liked your post"
-        "repost", "repost-via-repost" -> Icons.Rounded.Repeat to "reposted your post"
-        "follow" -> Icons.Rounded.PersonAdd to "followed you"
-        "reply" -> Icons.Rounded.Edit to "replied"
-        "mention" -> Icons.Rounded.Edit to "mentioned you"
-        "quote" -> Icons.Rounded.Repeat to "quoted your post"
-        else -> Icons.Rounded.Edit to n.reason
-    }
-    Row(
-        Modifier.fillMaxWidth()
-            .background(if (n.read) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLow)
-            .clickable { n.subject?.takeIf { it.startsWith("at://") && "/app.bsky.feed.post/" in it }?.let(nav.post) ?: nav.profile(n.author.did) }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-    ) {
-        Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-        Column(Modifier.padding(start = 14.dp)) {
-            Avatar(n.author.avatar, 32.dp, Modifier.clickable { nav.profile(n.author.did) })
-            Text(
-                "${n.author.name} $verb · ${shortAgo(n.at)}",
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-            n.text?.takeIf { it.isNotBlank() }?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
             }
         }
     }
@@ -719,34 +796,73 @@ private fun NotificationRow(n: Notification, nav: Nav) {
 class ThreadVm(private val uri: String) : ViewModel() {
     var thread by mutableStateOf<Thread?>(null); private set
     var error by mutableStateOf<String?>(null); private set
+    var refreshing by mutableStateOf(false); private set
     init { load() }
     fun load() {
+        if (refreshing) return
+        // The conversation stays on screen while a newer copy loads.
+        refreshing = thread != null
         error = null
         viewModelScope.launch {
-            // Twitter posts come from its website (XBridge); Bluesky's from Bluesky.
-            runCatching { if (TwitterParse.isTwitter(uri)) XBridge.thread(uri.removePrefix(TwitterParse.PREFIX)) else Graph.atp.thread(uri) }
-                .onSuccess { thread = it }.onFailure { error = friendly(it) }
+            try { fetch()
+            } catch (e: CancellationException) { throw e
+            } catch (e: Exception) { error = friendly(e) }
+            refreshing = false
+        }
+    }
+    // Twitter posts come from its website (XBridge); Bluesky's from Bluesky.
+    private suspend fun fetch() {
+        thread = if (TwitterParse.isTwitter(uri)) XBridge.thread(uri.removePrefix(TwitterParse.PREFIX)) else Graph.atp.thread(uri)
+    }
+    /** Shows a reply you've just sent. Bluesky takes a moment to add it to the thread, so this looks twice. */
+    internal suspend fun show(sent: SentPost) {
+        fun has(uri: String) = thread?.let { t -> t.parents.any { it.uri == uri } || io.github.shoalapps.blobfish.data.ThreadOrder.contains(t.focus, uri) } == true
+        if (sent.replyTo == null || !has(sent.replyTo)) return
+        for (wait in listOf(1_200L, 3_000L)) {
+            kotlinx.coroutines.delay(wait)
+            try { fetch()
+            } catch (e: CancellationException) { throw e
+            } catch (_: Exception) { /* Pulling to refresh says what's wrong; the reply itself was sent. */ }
+            if (has(sent.uri)) return
         }
     }
 }
 
 @Composable
 fun ThreadScreen(uri: String, nav: Nav, onBack: () -> Unit) {
-    val vm = viewModel(key = uri) { ThreadVm(uri) }
+    val session by Graph.store.session.collectAsState()
+    val settings by Graph.store.settings.collectAsState()
+    val owner = session?.let { it.did + "|" + it.pds }
+    val vm = viewModel(key = "$owner|$uri") { ThreadVm(uri) }
+    LaunchedEffect(vm) { SentPosts.latest.collect { vm.show(it) } }
+    // X's replies keep the order X gives them, as likes and dates are only part of it there.
+    val sortable = !TwitterParse.isTwitter(uri)
+    val sort = io.github.shoalapps.blobfish.data.ThreadSort.of(settings.threadSort)
+    val loaded = vm.thread
+    val me = session?.did
+    val t = remember(loaded, sort, sortable, me) {
+        if (loaded == null || !sortable) loaded
+        else loaded.copy(focus = io.github.shoalapps.blobfish.data.ThreadOrder.sort(loaded.focus, sort, io.github.shoalapps.blobfish.data.ThreadOrder.author(loaded), me))
+    }
     Scaffold(
         contentWindowInsets = WindowInsets(0),
-        topBar = { TopAppBar(title = { Text("Post") }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } }) },
+        topBar = { TopAppBar(title = { Text("Post") }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } }, actions = { if (sortable) ThreadSortMenu(sort) }) },
     ) { pad ->
-        LazyColumn(Modifier.fillMaxSize().padding(top = pad.calculateTopPadding()).wrapContentWidth().widthIn(max = 680.dp), contentPadding = PaddingValues(bottom = 96.dp)) {
-            val t = vm.thread
-            when {
-                vm.error != null -> item { Message(vm.error!!, "Try again") { vm.load() } }
-                t == null -> item { CenterLoading() }
-                else -> {
+        PullToRefreshBox(isRefreshing = vm.refreshing, onRefresh = { vm.load() }, modifier = Modifier.fillMaxSize().padding(top = pad.calculateTopPadding())) {
+            LazyColumn(Modifier.fillMaxSize().wrapContentWidth().widthIn(max = 680.dp), contentPadding = PaddingValues(bottom = 96.dp)) {
+                vm.error?.let { error -> item { Message(error, "Try again") { vm.load() } } }
+                if (t == null) {
+                    if (vm.error == null) item { CenterLoading() }
+                } else {
+                    t.above?.let { gap -> item { ThreadNote(gapText(gap)) } }
                     // The conversation above, joined by Bluesky's thread line down to the post.
-                    itemsIndexed(t.parents, key = { _, p -> p.uri }) { i, p -> PostCard(p, nav, lineAbove = i > 0, lineBelow = true) }
-                    item(key = t.focus.post.uri) { AnchorPost(t.focus.post, nav, lineAbove = t.parents.isNotEmpty()) }
+                    itemsIndexed(t.parents, key = { _, p -> p.uri }) { i, p -> ThreadPost(p, nav, lineAbove = i > 0, lineBelow = true) }
+                    item(key = t.focus.post.uri) {
+                        val note = hiddenNote(t.focus.post, joins = true)
+                        if (note != null) ThreadNote(note) else AnchorPost(t.focus.post, nav, lineAbove = t.parents.isNotEmpty())
+                    }
                     t.focus.replies.forEach { replies(it, nav, depth = 0, lineAbove = false) }
+                    replyGapTexts(t.focus.gaps).forEach { note -> item { ThreadNote(note) } }
                 }
             }
         }
@@ -759,13 +875,16 @@ fun ThreadScreen(uri: String, nav: Nav, onBack: () -> Unit) {
  */
 private fun LazyListScope.replies(n: ThreadNode, nav: Nav, depth: Int, lineAbove: Boolean) {
     val continues = n.replies.isNotEmpty() && depth < 6
+    val more = n.more || (n.replies.isNotEmpty() && !continues)
+    val indent = Modifier.padding(start = (depth * 28).dp)
     item(key = n.post.uri) {
-        Box(Modifier.padding(start = (depth * 28).dp)) {
-            PostCard(n.post, nav, lineAbove = lineAbove, lineBelow = continues)
+        Box(indent) {
+            ThreadPost(n.post, nav, lineAbove = lineAbove, lineBelow = continues, joins = continues || more || n.gaps.isNotEmpty())
         }
     }
-    if (!continues) return
-    n.replies.forEachIndexed { i, c -> replies(c, nav, if (i == 0) depth else depth + 1, lineAbove = i == 0) }
+    if (more) item { ContinueThread(indent) { nav.post(n.post.uri) } }
+    if (continues) n.replies.forEachIndexed { i, c -> replies(c, nav, if (i == 0) depth else depth + 1, lineAbove = i == 0) }
+    replyGapTexts(n.gaps).forEach { note -> item { ThreadNote(note, indent) } }
 }
 
 // ---------------- Profile ----------------
@@ -783,8 +902,10 @@ class ProfileVm(private val actor: String, private val owner: String, private va
     val posts = ReadingFeedVm(cache("posts"), active) { c -> if (twitter) { profileLoaded.await(); XBridge.posts(xHandle, c) } else Graph.atp.authorFeed(actor, c) }
     val replies by lazy { ReadingFeedVm(cache("replies"), active) { c -> if (twitter) XBridge.posts(xHandle, c, "replies") else Graph.atp.authorFeed(actor, c, "posts_with_replies") } }
     val media by lazy { ReadingFeedVm(cache("media"), active) { c -> if (twitter) XBridge.posts(xHandle, c, "media") else Graph.atp.authorFeed(actor, c, "posts_with_media") } }
+    /** Only for your own profile. Not saved, so posts you've since unliked don't linger. */
+    val likes by lazy { ReadingFeedVm(null, active) { c -> Graph.atp.actorLikes(actor, c) } }
     var tab by mutableStateOf(0)
-    val current get() = when (tab) { 1 -> replies; 2 -> media; else -> posts }
+    val current get() = when (tab) { 1 -> replies; 2 -> media; 3 -> likes; else -> posts }
     init { load() }
     fun load() {
         viewModelScope.launch {
@@ -884,7 +1005,12 @@ private fun ProfileHeader(p: Profile, nav: Nav, followed: String?, isMe: Boolean
             }
             p.description?.takeIf { it.isNotBlank() }?.let {
                 Spacer(Modifier.height(10.dp))
-                RichTextView(it, emptyList(), nav, code = false)
+                val twitter = TwitterParse.isTwitter(p.author.did)
+                RichTextView(it, remember(it, twitter) { io.github.shoalapps.blobfish.data.BioText.facets(it, twitter) }, nav, code = false)
+            }
+            if (!isMe) p.knownFollowers?.let { known ->
+                Spacer(Modifier.height(6.dp))
+                KnownFollowersLine(known) { nav.people("known", p.author.did) }
             }
             if (p.links.isNotEmpty()) {
                 // Profile Links: straight to the site, Patreon and Ko-fi in green like Bluesky.
@@ -917,7 +1043,7 @@ private fun ProfileLinkChip(l: io.github.shoalapps.blobfish.data.ProfileLink) {
 }
 
 @Composable
-fun ProfileScreen(actor: String, nav: Nav, onBack: (() -> Unit)?, onSettings: (() -> Unit)? = null, onAccounts: (() -> Unit)? = null) {
+fun ProfileScreen(actor: String, nav: Nav, onBack: (() -> Unit)?, onSettings: (() -> Unit)? = null, onAccounts: (() -> Unit)? = null, onSaved: (() -> Unit)? = null) {
     val generationState by Graph.store.feedGeneration.collectAsState()
     val settingsState by Graph.store.settings.collectAsState()
     val generation = generationState
@@ -942,15 +1068,36 @@ fun ProfileScreen(actor: String, nav: Nav, onBack: (() -> Unit)?, onSettings: ((
                 title = { Text(vm.profile?.author?.name.orEmpty(), maxLines = 1) },
                 navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
                 actions = {
+                    if (onSaved != null) IconButton(onClick = onSaved) {
+                        Icon(Icons.Rounded.Bookmarks, "Saved posts")
+                    }
                     // Your own profile: switch accounts (Bluesky or X), as in Bluesky's app.
                     if (onAccounts != null && Graph.store.settings.collectAsState().value.showX) IconButton(onClick = onAccounts) {
                         Icon(Icons.Rounded.SwitchAccount, "Switch account")
                     }
                     if (onSettings != null) IconButton(onClick = onSettings) { Icon(Icons.Rounded.Settings, "Settings") }
+                    vm.profile?.let { ProfileMenu(it, nav, isMe = session?.did == it.author.did) }
                 },
             )
         },
     ) { pad ->
+        val relations = Graph.store.moderation.collectAsState().value.relations
+        val shown = vm.profile
+        val stop = shown?.let { profileStop(it.author, relations) }
+        // Blocked or muted: say so instead of paging through posts that would all be hidden.
+        if (shown != null && stop != null) {
+            LazyColumn(Modifier.fillMaxSize().padding(top = pad.calculateTopPadding()).wrapContentWidth().widthIn(max = 680.dp), contentPadding = PaddingValues(bottom = 96.dp)) {
+                item(key = "header") {
+                    ProfileHeader(shown, nav, followed, isMe = false,
+                        signedIn = session != null && stop == ProfileStop.MUTED,
+                        onFollow = { toggleFollow(context, shown.author, shown.myFollow) },
+                        onUnfollow = { toggleFollow(context, shown.author, shown.myFollow) },
+                    )
+                }
+                item(key = "stop") { ProfileStopNotice(shown.author, stop) }
+            }
+            return@Scaffold
+        }
         ReadingFeedList(vm.current, Modifier.padding(top = pad.calculateTopPadding()), bluesky = !twitter, headerCount = 2, header = {
             item(key = "header") {
                 val p = vm.profile
@@ -969,7 +1116,8 @@ fun ProfileScreen(actor: String, nav: Nav, onBack: (() -> Unit)?, onSettings: ((
             item(key = "tabs") {
                 // Bluesky's profile tabs.
                 PrimaryTabRow(selectedTabIndex = vm.tab) {
-                    listOf("Posts", "Replies", "Media").forEachIndexed { i, label ->
+                    val mine = !twitter && session != null && session?.did == vm.profile?.author?.did
+                    (listOf("Posts", "Replies", "Media") + if (mine) listOf("Likes") else emptyList()).forEachIndexed { i, label ->
                         Tab(selected = vm.tab == i, onClick = { vm.tab = i }, text = { Text(label) })
                     }
                 }
@@ -995,11 +1143,11 @@ fun MorphingAvatar(url: String?, size: androidx.compose.ui.unit.Dp) {
 // ---------------- You ----------------
 
 @Composable
-fun YouScreen(nav: Nav, onSignIn: () -> Unit, onSettings: () -> Unit, onAccounts: () -> Unit = {}) {
+fun YouScreen(nav: Nav, onSignIn: () -> Unit, onSettings: () -> Unit, onAccounts: () -> Unit = {}, onSaved: () -> Unit = {}) {
     val session by Graph.store.session.collectAsState()
     val s = session
     if (s != null) {
-        ProfileScreen(s.did, nav, onBack = null, onSettings = onSettings, onAccounts = onAccounts)
+        ProfileScreen(s.did, nav, onBack = null, onSettings = onSettings, onAccounts = onAccounts, onSaved = onSaved)
         return
     }
     Scaffold(
@@ -1139,14 +1287,14 @@ fun SignInScreen(onDone: () -> Unit, onBack: () -> Unit) {
 // ---------------- Composer ----------------
 
 /** A terminal flag keeps a pending debounce or disposal from restoring a discarded/sent draft. */
-private class ComposerDraft(private val owner: String, replyTo: Post?, selectedId: String?) {
+private class ComposerDraft(private val owner: String, replyTo: Post?, selectedId: String?, quote: Post? = null) {
     private val restored = runCatching {
         if (replyTo != null || selectedId != null)
             Graph.drafts.load(owner, replyTo?.uri, selectedId ?: LEGACY_DRAFT_ID)
         else null
     }
     val error = restored.exceptionOrNull()
-    var value by mutableStateOf((restored.getOrNull() ?: if (replyTo == null) Graph.drafts.newStandalone() else Draft(replyTo = replyTo.uri)).let { draft ->
+    var value by mutableStateOf((restored.getOrNull() ?: if (replyTo == null) Graph.drafts.newStandalone().copy(quote = quote?.let { io.github.shoalapps.blobfish.data.DraftQuote.from(it) }) else Draft(replyTo = replyTo.uri)).let { draft ->
         draft.copy(replyTarget = replyTo?.let {
             (draft.replyTarget ?: io.github.shoalapps.blobfish.data.DraftReply(it.cid, it.replyRoot?.uri, it.replyRoot?.cid))
                 .copy(parent = io.github.shoalapps.blobfish.data.DraftParent.from(it))
@@ -1165,9 +1313,9 @@ private class ComposerDraft(private val owner: String, replyTo: Post?, selectedI
     }
 }
 
-/** New post or reply, with a live preview of the formatting. */
+/** New post or reply, with a live preview of the formatting. [quote] starts a new post quoting it; a saved draft has its own. */
 @Composable
-fun Composer(replyTo: Post?, nav: Nav, draftId: String? = null, refreshReply: Boolean = false, onDismiss: () -> Unit) {
+fun Composer(replyTo: Post?, nav: Nav, draftId: String? = null, refreshReply: Boolean = false, quote: Post? = null, onDismiss: () -> Unit) {
     val session by Graph.store.session.collectAsState()
     val owner = session?.let { it.did + "|" + it.pds }
     val openedBy = remember { owner }
@@ -1175,16 +1323,16 @@ fun Composer(replyTo: Post?, nav: Nav, draftId: String? = null, refreshReply: Bo
         LaunchedEffect(owner) { onDismiss() }
         return
     }
-    androidx.compose.runtime.key(owner, replyTo?.uri, draftId) {
-        DraftComposer(owner, replyTo, nav, draftId, refreshReply, onDismiss)
+    androidx.compose.runtime.key(owner, replyTo?.uri, draftId, quote?.uri) {
+        DraftComposer(owner, replyTo, nav, draftId, refreshReply, quote, onDismiss)
     }
 }
 
 @Composable
-private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: String?, refreshReply: Boolean, onDismiss: () -> Unit) {
+private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: String?, refreshReply: Boolean, quoting: Post?, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val draft = remember { ComposerDraft(owner ?: "bluesky|signed-out", replyTo, draftId) }
+    val draft = remember { ComposerDraft(owner ?: "bluesky|signed-out", replyTo, draftId, quoting) }
     var parent by remember { mutableStateOf(replyTo) }
     var parentUnavailable by remember { mutableStateOf(false) }
     var postError by remember { mutableStateOf<String?>(null) }
@@ -1207,6 +1355,21 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
     }
     val text = draft.value.text
     val pictures = draft.value.pictures
+    val quote = draft.value.quote
+    val gate = draft.value.gate
+    // The draft holds the words; this adds the cursor, which choosing someone to mention needs.
+    var field by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(text, androidx.compose.ui.text.TextRange(text.length))) }
+    val mention = if (field.selection.collapsed) io.github.shoalapps.blobfish.data.MentionQuery.at(field.text, field.selection.end) else null
+    fun type(value: androidx.compose.ui.text.input.TextFieldValue) {
+        field = value
+        if (value.text != draft.value.text) draft.value = draft.value.copy(text = value.text)
+    }
+    val settings by Graph.store.settings.collectAsState()
+    val systemLanguage = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].toLanguageTag()
+    val appLanguage = AppLanguage.chosen(context).ifBlank { systemLanguage }
+    val langs = io.github.shoalapps.blobfish.data.PostLanguages.forPost(draft.value.langs, appLanguage)
+    var choosingGate by remember { mutableStateOf(false) }
+    var choosingLanguage by remember { mutableStateOf(false) }
     // Keep the saved strong references even when reopened from a freshly fetched post.
     val target = parent?.let { post ->
         draft.value.replyTarget?.let { saved ->
@@ -1263,7 +1426,7 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
         skipPartiallyExpanded = true,
         confirmValueChange = { !busy || it != androidx.compose.material3.SheetValue.Hidden },
     )) {
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp).imePadding()) {
+        Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
             if (!io.github.shoalapps.blobfish.data.BlueskyText.post.fitsBytes(text)) {
                 Text("This text takes up too much space. Shorten it to continue.", color = MaterialTheme.colorScheme.error)
             }
@@ -1273,7 +1436,7 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
                 Text("${limit - count}", color = if (!validText) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                 Button(
                     enabled = !busy && draft.error == null && owner != null && target?.replyDisabled != true &&
-                        (text.isNotBlank() || pictures.isNotEmpty()) && validText,
+                        draft.value.hasContent && validText,
                     onClick = {
                         busy = true
                         postError = null
@@ -1297,16 +1460,21 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
                                         }
                                     }
                                 }
+                                if (quote != null && Graph.offline.available()) Graph.atp.checkQuotable(quote.uri)
                                 val images = pictures.map { (uri, alt) ->
                                     val (blob, w, h) = uploadImage(context, android.net.Uri.parse(uri), 2000)
                                     io.github.shoalapps.blobfish.data.Atp.Attachment(blob, alt, w, h)
                                 }
                                 check(Graph.offline.owner() == owner) { "Your account changed. Reopen this draft to post it." }
-                                Graph.atp.post(text.trim(), target, images)
+                                Graph.atp.post(text.trim(), target, images,
+                                    quote = quote?.let { io.github.shoalapps.blobfish.data.Ref(it.uri, it.cid) }, langs = langs, gate = gate)
                             }
-                                .onSuccess {
+                                .onSuccess { uri ->
+                                    if (draft.value.langs.isNotEmpty()) Graph.store.updateSettings {
+                                        it.copy(postLanguages = io.github.shoalapps.blobfish.data.PostLanguages.remember(it.postLanguages, langs))
+                                    }
                                     runCatching { draft.sent() }.onFailure { toast(context, "Your post is saved to send, but the draft couldn't be removed.") }
-                                    toast(context, "Saved to send. Check saved actions for sync status.")
+                                    announceSent(uri, target?.uri)
                                     onDismiss()
                                 }
                                 .onFailure { postError = friendly(it) }
@@ -1317,11 +1485,15 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
                 ) { Text("Post") }
             }
             OutlinedTextField(
-                text, { draft.value = draft.value.copy(text = it) }, Modifier.fillMaxWidth().padding(top = 8.dp),
+                field, ::type, Modifier.fillMaxWidth().padding(top = 8.dp),
                 enabled = !busy && draft.error == null,
-                placeholder = { Text("What's up? Use ``` for code, **bold**, *italic*") },
+                placeholder = { Text("What's up? Use ` or ``` for code") },
                 minLines = 4,
             )
+            if (!busy) MentionSuggestions(mention) { found, person ->
+                val filled = io.github.shoalapps.blobfish.data.MentionQuery.fill(field.text, found, person.handle)
+                type(androidx.compose.ui.text.input.TextFieldValue(filled.text, androidx.compose.ui.text.TextRange(filled.cursor)))
+            }
             if (target?.replyDisabled == true) {
                 Text("Replies are restricted on this post. Your draft is still saved.", color = MaterialTheme.colorScheme.error)
             }
@@ -1342,11 +1514,21 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
                     }
                 }
             }
+            quote?.let { ComposerQuote(it, enabled = !busy) { draft.value = draft.value.copy(quote = null); save() } }
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(enabled = !busy && draft.error == null && pictures.size < 4, onClick = { pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
                     Icon(Icons.Rounded.Image, "Add pictures", tint = MaterialTheme.colorScheme.primary)
                 }
                 if (pictures.isNotEmpty()) Text("${pictures.size}/4", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Only the start of a conversation can say who may join it.
+                if (replyTo == null) IconButton(enabled = !busy && draft.error == null, onClick = { choosingGate = true }) {
+                    Icon(if (gate.open) Icons.Rounded.Public else Icons.Rounded.Lock, "Who can reply", tint = MaterialTheme.colorScheme.primary)
+                }
+                val languageLabel = AppLanguage.text("Post language") + ": " + langs.joinToString { languageName(it) }
+                TextButton(enabled = !busy && draft.error == null, onClick = { choosingLanguage = true },
+                    modifier = Modifier.semantics { contentDescription = languageLabel }) {
+                    Text(langs.joinToString(" ") { it.uppercase() }, localise = false)
+                }
                 Spacer(Modifier.weight(1f))
                 TextButton(enabled = !busy, onClick = {
                     runCatching { draft.discard() }
@@ -1354,6 +1536,12 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
                         .onFailure { toast(context, "Couldn't discard your draft. Please try again.") }
                 }) { Text("Discard draft") }
             }
+            if (replyTo == null && !gate.open) Column(Modifier.fillMaxWidth().clickable(enabled = !busy) { choosingGate = true }.padding(vertical = 8.dp)) {
+                gateSummary(gate).forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            if (choosingGate) GateDialog(gate, onChange = { draft.value = draft.value.copy(gate = it) }) { save(); choosingGate = false }
+            if (choosingLanguage) LanguageDialog(langs, appLanguage, settings.postLanguages,
+                onChange = { draft.value = draft.value.copy(langs = it) }) { save(); choosingLanguage = false }
             altFor?.let { i ->
                 androidx.compose.material3.AlertDialog(
                     onDismissRequest = { save(); altFor = null },
@@ -1373,7 +1561,7 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
             }
             if (text.isNotBlank()) {
                 Text("Preview", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
-                RichTextView(text, emptyList(), nav)
+                RichTextView(text, emptyList(), nav, scale = postTextScale())
             }
         }
     }
@@ -1465,6 +1653,9 @@ fun SettingsScreen(onBack: () -> Unit, onSignIn: () -> Unit, onModeration: () ->
                 row { sh -> Toggle("Offline mode", "Use saved Bluesky views; account actions wait to sync", s.offlineMode, sh) { v -> store.updateSettings { it.copy(offlineMode = v) } } }
             }
             item(key = "app-language") { io.github.shoalapps.blobfish.AppLanguage.SettingsRow() }
+            if (s.service != "x") group("Notifications") {
+                row { sh -> SystemNotificationsToggle(sh) }
+            }
             group("Wellbeing") {
                 row { shapes ->
                     Surface(shape = shapes.shape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
@@ -1499,11 +1690,28 @@ fun SettingsScreen(onBack: () -> Unit, onSignIn: () -> Unit, onModeration: () ->
                         }
                     }
                 }
+                row { sh -> Toggle("Pitch black", "Use true black in the dark theme", s.pitchBlack, sh) { v -> store.updateSettings { it.copy(pitchBlack = v) } } }
                 if (android.os.Build.VERSION.SDK_INT >= 31) {
                     row { sh -> Toggle("Dynamic colour", "Match colours to your wallpaper", s.dynamicColor, sh) { v -> store.updateSettings { it.copy(dynamicColor = v) } } }
                 }
             }
             group("Posts") {
+                row { sh ->
+                    Surface(shape = sh.shape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text("Post text size", style = MaterialTheme.typography.bodyLarge)
+                            Text("On top of Android's own font size", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
+                            val sizes = listOf("Small", "Default", "Large", "Extra large")
+                            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                                sizes.forEachIndexed { i, l ->
+                                    SegmentedButton(selected = s.postTextSize == i, onClick = { store.updateSettings { it.copy(postTextSize = i) } }, shape = SegmentedButtonDefaults.itemShape(i, sizes.size)) { Text(l) }
+                                }
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            RichTextView(AppLanguage.text("Posts will look like this."), emptyList(), nav = remember { Nav(post = {}, profile = {}, tag = {}, reply = {}) }, scale = postTextScale())
+                        }
+                    }
+                }
                 row { sh -> Toggle("Rich formatting", "Show code blocks and inline code in posts, like mu", s.richFormatting, sh) { v -> store.updateSettings { it.copy(richFormatting = v) } } }
             }
             group(XBrand.name) {

@@ -59,15 +59,38 @@ data class DraftParent(val uri: String, val authorDid: String, val authorHandle:
     }
 }
 
+/** The quoted post: the reference to send, and a small copy of what the composer shows offline. */
+@Serializable
+data class DraftQuote(val uri: String, val cid: String, val authorHandle: String,
+    val authorName: String? = null, val text: String = "", val media: Boolean = false) {
+    init {
+        require(uri.isNotBlank())
+        require(cid.isNotBlank())
+        require(authorHandle.isNotBlank())
+    }
+
+    val name get() = authorName?.takeIf { it.isNotBlank() } ?: authorHandle
+
+    companion object {
+        fun from(post: Post) = DraftQuote(post.uri, post.cid, post.author.handle, post.author.displayName, post.text, post.hasMedia)
+    }
+}
+
 // Old records keep their original folder and picture paths. New standalone drafts use UUIDs.
 const val LEGACY_DRAFT_ID = "legacy"
 
 @Serializable
 data class Draft(val text: String = "", val replyTo: String? = null, val pictures: List<DraftPicture> = emptyList(),
-    val replyTarget: DraftReply? = null, val id: String = LEGACY_DRAFT_ID) {
+    val replyTarget: DraftReply? = null, val id: String = LEGACY_DRAFT_ID,
+    val quote: DraftQuote? = null, val gate: PostGate = PostGate(),
+    /** Chosen for this post; empty follows the app's language. */
+    val langs: List<String> = emptyList()) {
     init {
         require(replyTarget?.parent == null || replyTarget.parent.uri == replyTo)
     }
+
+    /** Settings alone aren't worth keeping, but words, pictures or a quote are. */
+    val hasContent get() = text.isNotBlank() || pictures.isNotEmpty() || quote != null
 }
 
 data class SavedDraft(val draft: Draft, val savedAt: Long)
@@ -100,7 +123,7 @@ class Drafts(private val directory: File, private val now: () -> Long = System::
             val record = json.parseToJsonElement(file.readText()).jsonObject
             val draft = json.decodeFromJsonElement<Draft>(record)
             if (entry.name != folder(owner, draft.replyTo, draft.id).name ||
-                (draft.text.isBlank() && draft.pictures.isEmpty())) return@runCatching null
+                !draft.hasContent) return@runCatching null
             SavedDraft(draft, record["savedAt"]?.jsonPrimitive?.long ?: file.lastModified())
         }.getOrNull()
     }.sortedWith(compareByDescending<SavedDraft> { it.savedAt }.thenBy { it.draft.replyTo.orEmpty() }.thenBy { it.draft.id })
@@ -119,7 +142,7 @@ class Drafts(private val directory: File, private val now: () -> Long = System::
 
     @Synchronized fun save(owner: String, draft: Draft) {
         // Opening the composer and typing nothing shouldn't leave anything behind.
-        if (draft.text.isBlank() && draft.pictures.isEmpty()) { discard(owner, draft.replyTo, draft.id); return }
+        if (!draft.hasContent) { discard(owner, draft.replyTo, draft.id); return }
         val previous = load(owner, draft.replyTo, draft.id)
         val folder = folder(owner, draft.replyTo, draft.id).apply { mkdirs() }
         val temporary = File(folder, "draft.tmp")

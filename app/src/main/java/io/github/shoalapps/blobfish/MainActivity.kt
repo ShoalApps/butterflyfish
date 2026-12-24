@@ -7,6 +7,11 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.border
@@ -65,6 +70,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import io.github.shoalapps.blobfish.data.BlueskyLink
+import io.github.shoalapps.blobfish.data.BlueskyLinks
 import io.github.shoalapps.blobfish.data.Post
 import io.github.shoalapps.blobfish.ui.Composer
 import io.github.shoalapps.blobfish.ui.HomeScreen
@@ -91,7 +98,12 @@ private val tabs = listOf(
 
 /** The You tab shows your Bluesky profile picture when you're signed in. */
 @Composable
-private fun TabIcon(t: Tab, selected: Boolean) {
+private fun TabIcon(t: Tab, selected: Boolean, unread: Int = 0) {
+    if (unread > 0) {
+        // The number is read out with the tab's label instead (TabLabel).
+        BadgedBox(badge = { Badge(Modifier.clearAndSetSemantics {}) { Text(if (unread > 99) "99+" else "$unread", localise = false) } }) { TabIcon(t, selected) }
+        return
+    }
     val avatar = Graph.myAvatar
     val signedIn = Graph.store.session.collectAsState().value != null
     if (t.route == "you" && signedIn && avatar != null) {
@@ -104,6 +116,13 @@ private fun TabIcon(t: Tab, selected: Boolean) {
     } else {
         Icon(if (selected) t.on else t.off, t.label)
     }
+}
+
+/** The tab's name; screen readers also hear how many notifications are unread. */
+@Composable
+private fun TabLabel(t: Tab, unread: Int) {
+    val described = AppLanguage.text(if (unread > 0) "${t.label}, $unread unread" else t.label)
+    Text(t.label, modifier = if (unread > 0) Modifier.semantics { contentDescription = described } else Modifier)
 }
 
 class MainActivity : ComponentActivity() {
@@ -138,6 +157,14 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Where a link opens in the app. */
+private fun routeTo(link: BlueskyLink): String = when (link) {
+    is BlueskyLink.Post -> "post/${Uri.encode(link.uri)}"
+    is BlueskyLink.Profile -> "profile/${Uri.encode(link.actor)}"
+    is BlueskyLink.Feed -> "feed/${Uri.encode(link.uri)}"
+    is BlueskyLink.Search -> "search?q=${Uri.encode(link.query)}"
+}
+
 private fun NavHostController.goTab(route: String) = navigate(route) {
     popUpTo(graph.findStartDestination().id) { saveState = true }
     launchSingleTop = true
@@ -154,18 +181,30 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
     val wide = LocalConfiguration.current.screenWidthDp >= 600
     var composing by remember { mutableStateOf(false) }
     var replyTo by remember { mutableStateOf<Post?>(null) }
+    var quoting by remember { mutableStateOf<Post?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val nav = remember {
         Nav(
             post = { uri -> navController.navigate("post/${Uri.encode(uri)}") },
             profile = { actor -> navController.navigate("profile/${Uri.encode(actor)}") },
             tag = { tag -> navController.navigate("search?q=${Uri.encode("#$tag")}") },
-            reply = { p -> replyTo = p; composing = true },
+            reply = { p -> replyTo = p; quoting = null; composing = true },
+            quote = { p ->
+                when {
+                    // X posts have no Bluesky record to quote.
+                    io.github.shoalapps.blobfish.data.TwitterParse.isTwitter(p.uri) -> Unit
+                    Graph.store.session.value == null -> io.github.shoalapps.blobfish.ui.toast(context, "Sign in to quote posts")
+                    else -> { replyTo = null; quoting = p; composing = true }
+                }
+            },
             people = { kind, actor -> navController.navigate("people/$kind/${Uri.encode(actor)}") },
             editProfile = { navController.navigate("editprofile") },
+            engagement = { kind, uri -> navController.navigate("engagement/$kind/${Uri.encode(uri)}") },
+            search = { q -> navController.navigate("search?q=${Uri.encode(q)}") },
+            feed = { uri -> navController.navigate("feed/${Uri.encode(uri)}") },
         )
     }
-    // bsky.app/profile/<handle> and bsky.app/profile/<handle>/post/<id> open inside the app.
+    // bsky.app and at:// links to accounts, posts, feeds and lists open inside the app.
     LaunchedEffect(link) {
         // Back from Bluesky's sign-in page.
         if (link?.scheme == "io.github.shoalapps") {
@@ -179,7 +218,11 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
         if (link?.scheme == "blobfish") {
             when (link.host) {
                 "compose" -> { replyTo = null; composing = true }
-                "notifications", "search", "you" -> navController.goTab(link.host!!)
+                // These are Bluesky's screens, so they leave your X account if that's what is showing.
+                "notifications", "search", "you" -> {
+                    if (Graph.store.settings.value.service == "x") Graph.store.updateSettings { it.copy(service = "bluesky") }
+                    pendingRoute = link.host
+                }
                 // From Shoal's Accounts screen.
                 "signin" -> { Graph.store.updateSettings { it.copy(service = "bluesky") }; pendingRoute = "signin" }
                 "x" -> Graph.store.updateSettings { it.copy(showX = true, service = "x") }
@@ -187,9 +230,12 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
             onLinkHandled()
             return@LaunchedEffect
         }
-        val segs = link?.pathSegments ?: return@LaunchedEffect
-        if (segs.size >= 4 && segs[2] == "post") nav.post("at://${segs[1]}/app.bsky.feed.post/${segs[3]}")
-        else if (segs.size >= 2) nav.profile(segs[1])
+        if (link == null) return@LaunchedEffect
+        BlueskyLinks.parse(link.toString())?.let {
+            // While your X account is showing, Bluesky's screens aren't there to navigate yet.
+            if (Graph.store.settings.value.service == "x") Graph.store.updateSettings { s -> s.copy(service = "bluesky") }
+            pendingRoute = routeTo(it)
+        }
         onLinkHandled()
     }
     val settings by Graph.store.settings.collectAsState()
@@ -209,6 +255,17 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
         return
     }
     val isTab = tabs.any { it.route == route } || route == null
+    io.github.shoalapps.blobfish.ui.NotificationBadgeUpdates()
+    val session by Graph.store.session.collectAsState()
+    val unreadNotifications = io.github.shoalapps.blobfish.ui.NotificationBadge.count(session?.let { it.did + "|" + it.pds })
+    fun unread(t: Tab) = if (t.route == "notifications") unreadNotifications else 0
+    fun tapTab(t: Tab) {
+        if (route != t.route) navController.goTab(t.route)
+        // Tapping You again opens your accounts, as in Bluesky's app.
+        else if (t.route == "you") switching = true
+        // The other tabs go back to the top, then refresh.
+        else io.github.shoalapps.blobfish.ui.TabReselect.tapped(t.route)
+    }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         Row(Modifier.fillMaxSize()) {
@@ -217,9 +274,9 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
                     tabs.forEach { t ->
                         WideNavigationRailItem(
                             selected = route == t.route,
-                            onClick = { if (t.route == "you" && route == "you") switching = true else navController.goTab(t.route) },
-                            icon = { TabIcon(t, route == t.route) },
-                            label = { Text(t.label) },
+                            onClick = { tapTab(t) },
+                            icon = { TabIcon(t, route == t.route, unread(t)) },
+                            label = { TabLabel(t, unread(t)) },
                             railExpanded = false,
                         )
                     }
@@ -230,14 +287,14 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
                 contentWindowInsets = WindowInsets(0),
                 bottomBar = {
                     if (!wide && isTab) {
-                        ShortNavigationBar {
+                        // On pitch black, the bar joins the screen and the system's own bar below it.
+                        ShortNavigationBar(containerColor = if (MaterialTheme.colorScheme.surface == androidx.compose.ui.graphics.Color.Black) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer) {
                             tabs.forEach { t ->
                                 ShortNavigationBarItem(
                                     selected = route == t.route,
-                                    // Tapping You again opens your accounts, as in Bluesky's app.
-                                    onClick = { if (t.route == "you" && route == "you") switching = true else navController.goTab(t.route) },
-                                    icon = { TabIcon(t, route == t.route) },
-                                    label = { Text(t.label) },
+                                    onClick = { tapTab(t) },
+                                    icon = { TabIcon(t, route == t.route, unread(t)) },
+                                    label = { TabLabel(t, unread(t)) },
                                 )
                             }
                         }
@@ -245,26 +302,30 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
                 },
             ) { pad ->
                 NavHost(navController, startDestination = "home", modifier = Modifier.padding(bottom = pad.calculateBottomPadding())) {
-                    composable("home") { HomeScreen(nav, onSearch = { navController.goTab("search") }, onCompose = { replyTo = null; composing = true }, onDrafts = { navController.navigate("drafts") }) }
+                    composable("home") { HomeScreen(nav, onSearch = { navController.goTab("search") }, onCompose = { replyTo = null; composing = true }, onDrafts = { navController.navigate("drafts") }, onFeeds = { navController.navigate("feeds") }) }
+                    composable("feeds") { io.github.shoalapps.blobfish.ui.FeedsScreen(nav, onBack = { navController.popBackStack() }, onSignIn = { navController.navigate("signin") }) }
+                    composable("feed/{uri}") { e -> io.github.shoalapps.blobfish.ui.FeedPreviewScreen(Uri.decode(e.arguments?.getString("uri").orEmpty()), nav, onBack = { navController.popBackStack() }, onSignIn = { navController.navigate("signin") }) }
                     composable("drafts") { io.github.shoalapps.blobfish.ui.DraftsScreen(nav, onBack = { navController.popBackStack() }) }
                     composable("search") { SearchScreen(nav, onBack = { navController.popBackStack() }) }
                     composable("search?q={q}") { e -> SearchScreen(nav, onBack = { navController.popBackStack() }, initial = e.arguments?.getString("q")) }
                     composable("notifications") { NotificationsScreen(nav, onSignIn = { navController.navigate("signin") }) }
-                    composable("you") { YouScreen(nav, onSignIn = { navController.navigate("signin") }, onSettings = { navController.navigate("settings") }, onAccounts = { switching = true }) }
+                    composable("you") { YouScreen(nav, onSignIn = { navController.navigate("signin") }, onSettings = { navController.navigate("settings") }, onAccounts = { switching = true }, onSaved = { navController.navigate("saved") }) }
                     composable("post/{uri}") { e -> ThreadScreen(Uri.decode(e.arguments?.getString("uri").orEmpty()), nav, onBack = { navController.popBackStack() }) }
                     composable("profile/{actor}") { e -> ProfileScreen(Uri.decode(e.arguments?.getString("actor").orEmpty()), nav, onBack = { navController.popBackStack() }) }
                     composable("signin") { SignInScreen(onDone = { navController.popBackStack() }, onBack = { navController.popBackStack() }) }
                     composable("settings") { SettingsScreen(onBack = { navController.popBackStack() }, onSignIn = { navController.navigate("signin") }, onModeration = { navController.navigate("moderation") }) }
                     composable("moderation") { ModerationScreen(onBack = { navController.popBackStack() }) }
                     composable("people/{kind}/{actor}") { e -> io.github.shoalapps.blobfish.ui.PeopleScreen(e.arguments?.getString("kind").orEmpty(), Uri.decode(e.arguments?.getString("actor").orEmpty()), nav, onBack = { navController.popBackStack() }) }
+                    composable("saved") { io.github.shoalapps.blobfish.ui.SavedPostsScreen(nav, onBack = { navController.popBackStack() }) }
+                    composable("engagement/{kind}/{uri}") { e -> io.github.shoalapps.blobfish.ui.EngagementScreen(e.arguments?.getString("kind").orEmpty(), Uri.decode(e.arguments?.getString("uri").orEmpty()), nav, onBack = { navController.popBackStack() }) }
                     composable("editprofile") { io.github.shoalapps.blobfish.ui.EditProfileScreen(onBack = { navController.popBackStack() }) }
                 }
-                LaunchedEffect(pendingRoute) { pendingRoute?.let { navController.navigate(it); pendingRoute = null } }
+                LaunchedEffect(pendingRoute) { pendingRoute?.let { to -> if (tabs.any { it.route == to }) navController.goTab(to) else navController.navigate(to); pendingRoute = null } }
             }
         }
         UpdatePrompt(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = if (!wide && isTab) 72.dp else 16.dp))
     }
-    if (composing) Composer(replyTo, nav) { composing = false; replyTo = null }
+    if (composing) Composer(replyTo, nav, quote = quoting) { composing = false; replyTo = null; quoting = null }
 }
 
 @Composable

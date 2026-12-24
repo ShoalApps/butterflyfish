@@ -10,8 +10,12 @@ that take on your wallpaper's colours.
 - Talks to Bluesky directly over the AT Protocol; browse Discover, profiles and threads signed out
 - Unfinished posts stay as drafts, with their pictures, for each account and reply
 - Sign in with an app password for your timeline, notifications, likes, reposts, follows and posting
-- mu-style formatting: fenced code blocks with syntax highlighting and `inline code`
-  and ~~strikethrough~~, alongside Bluesky's links, mentions and hashtags
+- Save posts, quote them, choose who can reply, and see who liked, reposted or quoted a post
+- Find, preview, pin and reorder feeds; search with suggestions, trending topics and filters
+- Block, mute and report accounts, mute threads, and see followers you know
+- Unread badge, grouped notifications and optional phone notifications, checked on Bluesky directly
+- Pitch black theme and a post text size
+- mu-style formatting: fenced code blocks with syntax highlighting and `inline code`, alongside Bluesky's links, mentions and hashtags
 - Updates itself from GitHub releases (Android asks first)
 
 - **Hidden follows** save Bluesky profiles on this device and read their public posts without signing in to the feed request or creating a follow. Find them under Home → Hidden follows. Public reads still contact the feed provider.
@@ -43,7 +47,7 @@ Shoal is free, open source and has no ads. If you'd like to help it keep going, 
 
 ## Release notes
 
-Update `app/src/main/assets/whats-new.json` with each release. Notes ship with the APK, appear once per installed version and can be reopened from Settings. Keep them specific to changes in that release.
+Update `app/src/main/assets/whats-new.json` with each release. Notes ship with the APK, appear once per installed version and can be reopened from Settings. `ci/release_notes.py` puts them under "What's new" in the GitHub release, which the Shoal website reads; when they haven't changed, the release lists its commits instead. Keep them specific to changes in that release.
 
 ## App language
 

@@ -1,4 +1,5 @@
 {
+  "All": "Hammasi",
   "App language": "Ilova tili",
   "Appearance": "Tashqi ko'rinish",
   "Auto": "Avto",
@@ -17,6 +18,7 @@
   "Settings": "Sozlashlar",
   "Share": "Baham ko'rish",
   "Theme": "Tema",
+  "Undo": "Bekor qilish",
   "Unmute": "Unmute rejimi",
   "Updates": "Yangilanishlar"
 }
