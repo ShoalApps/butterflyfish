@@ -141,7 +141,7 @@ fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier) {
 
 /** Text with mu's formatting: facets, inline code and highlighted fences. Like mu, quotes and bios pass code = false. */
 @Composable
-fun RichTextView(text: String, facets: List<RichText.Facet>, nav: Nav, maxLines: Int = Int.MAX_VALUE, large: Boolean = false, code: Boolean = true) {
+fun RichTextView(text: String, facets: List<RichText.Facet>, nav: Nav, maxLines: Int = Int.MAX_VALUE, large: Boolean = false, code: Boolean = true, scale: Float = 1f) {
     val markdown = code && Graph.store.settings.collectAsState().value.richFormatting
     val blocks = remember(text, facets, markdown) { RichText.parse(text, facets, markdown) }
     val linkColor = MaterialTheme.colorScheme.primary
@@ -151,27 +151,28 @@ fun RichTextView(text: String, facets: List<RichText.Facet>, nav: Nav, maxLines:
         blocks.forEach { b ->
             when (b) {
                 is RichText.Paragraph -> {
-                    val annotated = remember(b, linkColor, codeBg) {
+                    val annotated = remember(b, linkColor, codeBg, scale) {
                         buildAnnotatedString {
                             append(b.text)
                             for (s in b.spans) when (s) {
-                                is RichText.InlineCode -> addStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = codeBg, fontSize = 14.sp), s.start, s.end)
+                                is RichText.InlineCode -> addStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = codeBg, fontSize = 14.sp * scale), s.start, s.end)
                                 is RichText.Link -> addLink(LinkAnnotation.Url(s.uri, TextLinkStyles(SpanStyle(color = linkColor))), s.start, s.end)
                                 is RichText.Mention -> addLink(LinkAnnotation.Clickable("m", TextLinkStyles(SpanStyle(color = linkColor))) { nav.profile(s.did) }, s.start, s.end)
                                 is RichText.Tag -> addLink(LinkAnnotation.Clickable("t", TextLinkStyles(SpanStyle(color = linkColor))) { nav.tag(s.tag) }, s.start, s.end)
                             }
                         }
                     }
-                    Text(annotated, style = if (large) MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = 26.sp) else MaterialTheme.typography.bodyLarge, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+                    val body = if (large) MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = 26.sp) else MaterialTheme.typography.bodyLarge
+                    Text(annotated, style = if (scale == 1f) body else body.copy(fontSize = body.fontSize * scale, lineHeight = body.lineHeight * scale), maxLines = maxLines, overflow = TextOverflow.Ellipsis)
                 }
-                is RichText.Code -> CodeBlock(b, context)
+                is RichText.Code -> CodeBlock(b, context, scale)
             }
         }
     }
 }
 
 @Composable
-private fun CodeBlock(b: RichText.Code, context: Context) {
+private fun CodeBlock(b: RichText.Code, context: Context, scale: Float) {
     val keyword = MaterialTheme.colorScheme.primary
     val string = MaterialTheme.colorScheme.tertiary
     val number = MaterialTheme.colorScheme.secondary
@@ -198,8 +199,8 @@ private fun CodeBlock(b: RichText.Code, context: Context) {
             Text(
                 highlighted,
                 fontFamily = FontFamily.Monospace,
-                fontSize = 13.sp,
-                lineHeight = 19.sp,
+                fontSize = 13.sp * scale,
+                lineHeight = 19.sp * scale,
                 modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 44.dp, top = 12.dp, bottom = 12.dp),
             )
             IconButton(
@@ -291,7 +292,7 @@ fun PostCard(
                 }
                 if (post.text.isNotBlank()) {
                     Spacer(Modifier.height(4.dp))
-                    RichTextView(post.text, post.facets, nav)
+                    RichTextView(post.text, post.facets, nav, scale = postTextScale())
                 }
                 if (blurMedia && (post.hasMedia)) {
                     ContentCover((decision as Moderation.Decision.BlurMedia).reason, Modifier.padding(top = 10.dp), media = true) { revealed = true }
@@ -377,7 +378,7 @@ fun AnchorPost(post: Post, nav: Nav, lineAbove: Boolean) {
         } else {
             if (post.text.isNotBlank()) {
                 Box(Modifier.padding(top = 12.dp)) {
-                    RichTextView(post.text, post.facets, nav, large = true)
+                    RichTextView(post.text, post.facets, nav, large = true, scale = postTextScale())
                 }
             }
             if (decision is Moderation.Decision.BlurMedia && !revealed && (post.hasMedia)) {
@@ -474,7 +475,7 @@ fun QuoteCard(q: Post, nav: Nav, modifier: Modifier = Modifier) {
             Spacer(Modifier.height(4.dp))
             if (quoteDecision is Moderation.Decision.Warn) Text("Content warning: ${quoteDecision.reason}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             else {
-                RichTextView(q.text, q.facets, nav, maxLines = 6, code = false)
+                RichTextView(q.text, q.facets, nav, maxLines = 6, code = false, scale = postTextScale())
                 CompatibilityNote(q)
                 if (quoteDecision is Moderation.Decision.BlurMedia) Text("Media hidden by content warning", style = MaterialTheme.typography.bodyMedium)
                 else {

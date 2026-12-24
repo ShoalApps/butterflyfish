@@ -216,6 +216,11 @@ fun <T> PagedList(
     modifier: Modifier = Modifier,
     header: LazyListScope.() -> Unit = {},
     empty: String = "Nothing here yet",
+    state: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(),
+    /** The tab this list is on: tapping it again goes to the top, then refreshes. */
+    tab: String? = null,
+    /** Lays the items out itself, for lists that show several in one row. */
+    rows: (LazyListScope.(List<T>) -> Unit)? = null,
     row: @Composable (T) -> Unit,
 ) {
     val online by Graph.offline.online.collectAsState()
@@ -224,8 +229,8 @@ fun <T> PagedList(
         if (online && wasOffline) vm.refresh()
         wasOffline = !online
     }
-    val state = rememberLazyListState()
-    val nearEnd by remember { derivedStateOf { (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= state.layoutInfo.totalItemsCount - 6 } }
+    if (tab != null) OnTabReselected(tab) { if (!state.glideToTop()) vm.refresh() }
+    val nearEnd by remember(state) { derivedStateOf { (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= state.layoutInfo.totalItemsCount - 6 } }
     LaunchedEffect(vm, nearEnd, vm.hasMore, vm.items.size, online) {
         if (online && nearEnd && vm.hasMore && vm.pageError == null) vm.loadMore()
     }
@@ -240,7 +245,7 @@ fun <T> PagedList(
                 vm.items.isEmpty() -> item { Message(empty) }
                 else -> {
                     vm.error?.let { error -> item { Message(error, "Try again") { vm.refresh() } } }
-                    items(vm.items) { row(it) }
+                    if (rows != null) rows(vm.items) else items(vm.items) { row(it) }
                     when {
                         vm.loadingMore -> item { CenterLoading() }
                         vm.pageError != null -> item { Message(vm.pageError!!, "Try again") { vm.loadMore() } }
@@ -338,7 +343,7 @@ fun HomeScreen(nav: Nav, onSearch: () -> Unit, onCompose: () -> Unit, onDrafts: 
                     }
                 }
             }
-            ReadingFeedList(vm, bluesky = true, empty = if (f.kind == "timeline") "Follow some people to fill your timeline" else "Nothing here yet") { FeedRow(it, nav, following = f.kind == "timeline") }
+            ReadingFeedList(vm, bluesky = true, empty = if (f.kind == "timeline") "Follow some people to fill your timeline" else "Nothing here yet", tab = "home") { FeedRow(it, nav, following = f.kind == "timeline") }
         }
     }
 }
@@ -362,7 +367,7 @@ private fun HiddenFollowsFeed(people: Map<String, String>, owner: String?, appVi
             }
         }
         androidx.compose.runtime.key(actor, owner, appView) {
-            ReadingFeedList(vm, bluesky = true, empty = "No public posts found", headerCount = 1, header = {
+            ReadingFeedList(vm, bluesky = true, empty = "No public posts found", tab = "home", headerCount = 1, header = {
                 item {
                     TextButton(onClick = { Graph.store.toggleHiddenFollow(actor, people.getValue(actor)) }) {
                         Text("Remove hidden follow")
@@ -517,6 +522,11 @@ fun SearchScreen(nav: Nav, onBack: () -> Unit, initial: String? = null, vm: Sear
     val online by Graph.offline.online.collectAsState()
     var tab by remember { mutableStateOf(0) }
     val listState = if (tab == 0) postListState else peopleListState
+    OnTabReselected("search") {
+        if (!listState.glideToTop() && vm.searched) {
+            if (tab == 0) vm.refreshPosts() else vm.refreshPeople()
+        }
+    }
     val nearEnd by remember(listState) {
         derivedStateOf {
             val layout = listState.layoutInfo
@@ -649,21 +659,40 @@ fun NotificationsScreen(nav: Nav, onSignIn: () -> Unit) {
                 val scope = rememberCoroutineScope()
                 val context = LocalContext.current
                 val online by Graph.offline.online.collectAsState()
-                var seenAt by remember(owner) { mutableStateOf<java.time.Instant?>(null) }
+                val seenAt = NotificationBadge.seenAt(owner)
                 var saving by remember(owner) { mutableStateOf(false) }
                 fun isRead(notification: Notification) = notification.read ||
                     (notification.at?.let { time -> seenAt?.let { !time.isAfter(it) } } == true)
                 val newest = vm.items.mapNotNull { it.at }.maxOrNull()
                 val hasUnread = vm.items.any { it.at != null && !isRead(it) }
+                val groups = remember(vm.items, seenAt) {
+                    io.github.shoalapps.blobfish.data.NotificationRules.group(vm.items.map { it.copy(read = isRead(it)) })
+                }
+                val unread = NotificationBadge.count(owner)
+                LaunchedEffect(owner) {
+                    // You're looking at them now, so they needn't wait in the notification shade.
+                    io.github.shoalapps.blobfish.Alerts.clear(context)
+                    NotificationBadge.refresh(owner)
+                }
                 androidx.compose.runtime.key(owner, selected) {
-                    PagedList(vm, empty = "No notifications in this view", header = {
+                    val listState = rememberLazyListState()
+                    LaunchedEffect(vm, unread) {
+                        // The badge knows of more than this list shows: fetch them, unless you're reading further down.
+                        // (The offline note is the first item and usually takes no space.)
+                        if (selected == NotificationFilter.All && !vm.loading && listState.isAtTop(leading = 1) &&
+                            unread > vm.items.count { !isRead(it) }) vm.refresh()
+                    }
+                    PagedList(vm, empty = "No notifications in this view", state = listState, tab = "notifications", rows = {
+                        items(groups) { NotificationGroupRow(it, nav) }
+                    }, header = {
                         if (selected == NotificationFilter.All && newest != null && hasUnread) item {
                             TextButton(enabled = online && !saving, onClick = {
                                 saving = true
                                 scope.launch {
                                     try {
                                         Graph.atp.markNotificationsRead(newest, owner)
-                                        seenAt = newest
+                                        NotificationBadge.markedRead(owner, newest)
+                                        io.github.shoalapps.blobfish.Alerts.clear(context)
                                     } catch (e: CancellationException) {
                                         throw e
                                     } catch (e: Exception) {
@@ -674,42 +703,8 @@ fun NotificationsScreen(nav: Nav, onSignIn: () -> Unit) {
                                 }
                             }) { Text(if (saving) "Marking as read…" else "Mark all as read") }
                         }
-                    }) { notification ->
-                        NotificationRow(notification.copy(read = isRead(notification)), nav)
-                    }
+                    }) {}
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun NotificationRow(n: Notification, nav: Nav) {
-    val (icon, verb) = when (n.reason) {
-        "like", "like-via-repost" -> Icons.Rounded.Favorite to "liked your post"
-        "repost", "repost-via-repost" -> Icons.Rounded.Repeat to "reposted your post"
-        "follow" -> Icons.Rounded.PersonAdd to "followed you"
-        "reply" -> Icons.Rounded.Edit to "replied"
-        "mention" -> Icons.Rounded.Edit to "mentioned you"
-        "quote" -> Icons.Rounded.Repeat to "quoted your post"
-        else -> Icons.Rounded.Edit to n.reason
-    }
-    Row(
-        Modifier.fillMaxWidth()
-            .background(if (n.read) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLow)
-            .clickable { n.subject?.takeIf { it.startsWith("at://") && "/app.bsky.feed.post/" in it }?.let(nav.post) ?: nav.profile(n.author.did) }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-    ) {
-        Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-        Column(Modifier.padding(start = 14.dp)) {
-            Avatar(n.author.avatar, 32.dp, Modifier.clickable { nav.profile(n.author.did) })
-            Text(
-                "${n.author.name} $verb · ${shortAgo(n.at)}",
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-            n.text?.takeIf { it.isNotBlank() }?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
             }
         }
     }
@@ -1377,7 +1372,7 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
             }
             if (text.isNotBlank()) {
                 Text("Preview", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
-                RichTextView(text, emptyList(), nav)
+                RichTextView(text, emptyList(), nav, scale = postTextScale())
             }
         }
     }
@@ -1469,6 +1464,9 @@ fun SettingsScreen(onBack: () -> Unit, onSignIn: () -> Unit, onModeration: () ->
                 row { sh -> Toggle("Offline mode", "Use saved Bluesky views; account actions wait to sync", s.offlineMode, sh) { v -> store.updateSettings { it.copy(offlineMode = v) } } }
             }
             item(key = "app-language") { io.github.shoalapps.blobfish.AppLanguage.SettingsRow() }
+            if (s.service != "x") group("Notifications") {
+                row { sh -> SystemNotificationsToggle(sh) }
+            }
             group("Wellbeing") {
                 row { shapes ->
                     Surface(shape = shapes.shape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
@@ -1503,11 +1501,28 @@ fun SettingsScreen(onBack: () -> Unit, onSignIn: () -> Unit, onModeration: () ->
                         }
                     }
                 }
+                row { sh -> Toggle("Pitch black", "Use true black in the dark theme", s.pitchBlack, sh) { v -> store.updateSettings { it.copy(pitchBlack = v) } } }
                 if (android.os.Build.VERSION.SDK_INT >= 31) {
                     row { sh -> Toggle("Dynamic colour", "Match colours to your wallpaper", s.dynamicColor, sh) { v -> store.updateSettings { it.copy(dynamicColor = v) } } }
                 }
             }
             group("Posts") {
+                row { sh ->
+                    Surface(shape = sh.shape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text("Post text size", style = MaterialTheme.typography.bodyLarge)
+                            Text("On top of Android's own font size", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
+                            val sizes = listOf("Small", "Default", "Large", "Extra large")
+                            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                                sizes.forEachIndexed { i, l ->
+                                    SegmentedButton(selected = s.postTextSize == i, onClick = { store.updateSettings { it.copy(postTextSize = i) } }, shape = SegmentedButtonDefaults.itemShape(i, sizes.size)) { Text(l) }
+                                }
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            RichTextView(AppLanguage.text("Posts will look like this."), emptyList(), nav = remember { Nav(post = {}, profile = {}, tag = {}, reply = {}) }, scale = postTextScale())
+                        }
+                    }
+                }
                 row { sh -> Toggle("Rich formatting", "Show code blocks and inline code in posts, like mu", s.richFormatting, sh) { v -> store.updateSettings { it.copy(richFormatting = v) } } }
             }
             group(XBrand.name) {
