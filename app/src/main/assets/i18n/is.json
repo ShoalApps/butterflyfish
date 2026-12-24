@@ -1,5 +1,6 @@
 {
   "About": "Um hugbúnaðinn",
+  "All": "Allt",
   "App language": "Tungumál forrits",
   "Appearance": "Útlit",
   "Auto": "Sjálfvirkt",
@@ -12,6 +13,7 @@
   "Download": "Niðurhal",
   "Feed": "Streymi",
   "Light": "Ljós",
+  "Likes": "Líkar við",
   "List": "Listi",
   "Mute": "Slökkva á hljóði",
   "None": "Ekki gera neitt",
@@ -23,6 +25,7 @@
   "Settings": "Stillingar",
   "Share": "Deila",
   "Theme": "Þema",
+  "Undo": "Afturkalla",
   "Unmute": "Kveikja á hljóði",
   "Updates": "Uppfærslur"
 }

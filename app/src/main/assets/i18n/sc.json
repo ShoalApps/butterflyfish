@@ -1,5 +1,6 @@
 {
   "About": "Informatziones",
+  "All": "Totu",
   "App language": "Limba de s'aplicatzione",
   "Appearance": "Aparèntzia",
   "Auto": "Automàtica",
@@ -12,6 +13,7 @@
   "Download": "Iscàrriga",
   "Feed": "Fonte de cuntenutos",
   "Light": "Craru",
+  "Likes": "Agradessimentos",
   "List": "Lista",
   "Mute": "Pone a sa muda",
   "None": "Nudda",
@@ -23,6 +25,7 @@
   "Settings": "Impostatziones",
   "Share": "Cumpartzi",
   "Theme": "Tema",
+  "Undo": "Annulla",
   "Unmute": "Allughe su sonu",
   "Updates": "Agiornamentos"
 }

@@ -1,5 +1,6 @@
 {
   "About": "簡介",
+  "All": "全部嘢",
   "App language": "個 App 用咩語言",
   "Appearance": "版面",
   "Auto": "自動",
@@ -23,6 +24,7 @@
   "Settings": "設定",
   "Share": "分享",
   "Theme": "主題色系",
+  "Undo": "復原",
   "Unmute": "唔使噤聲",
   "Updates": "更新"
 }

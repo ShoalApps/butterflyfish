@@ -127,6 +127,7 @@ import io.github.shoalapps.blobfish.data.LEGACY_DRAFT_ID
 import io.github.shoalapps.blobfish.data.Profile
 import io.github.shoalapps.blobfish.data.Thread
 import io.github.shoalapps.blobfish.data.ThreadNode
+import io.github.shoalapps.blobfish.data.checkQuotable
 import io.github.shoalapps.blobfish.data.compact
 import io.github.shoalapps.blobfish.data.suggestPeople
 import io.github.shoalapps.blobfish.data.shortAgo
