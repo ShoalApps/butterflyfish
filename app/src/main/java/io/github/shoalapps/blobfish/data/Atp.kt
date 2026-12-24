@@ -224,6 +224,8 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
     /**
      * One XRPC request. Feature areas add their endpoints as extensions in their own files (data/Atp*.kt).
      * [proxy] names the service your server should forward to (such as a labeler, for reports).
+     * [sendQueued] means straight to Bluesky: a write isn't put in the outbox, and a read neither falls
+     * back to nor replaces the offline copy.
      */
     internal suspend fun call(
         method: String,
@@ -251,7 +253,10 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
         val s = if (auth) requestSession else null
         if (expectedOwner != null && s?.let { it.did + "|" + it.pds } != expectedOwner)
             throw AtpException(401, "This saved action belongs to another account")
-        if (method == "GET" && !Graph.offline.available()) return@withContext Graph.offline.cached(cacheKey, namespace)
+        if (method == "GET" && !Graph.offline.available()) {
+            if (sendQueued) throw OfflineMessage("You're offline. Check your connection and try again.")
+            return@withContext Graph.offline.cached(cacheKey, namespace)
+        }
         if (body?.get("repo") != null && body.str("repo") != s?.did)
             throw AtpException(401, "This saved action belongs to a different account")
         val host = s?.pds ?: if (method == "GET") requestAppView.ifBlank { Settings.BLUESKY_APPVIEW } else store.settings.value.server
@@ -306,7 +311,7 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
                 return@withContext call(method, nsid, params, body, auth, retried = true, sendQueued = sendQueued, expectedOwner = expectedOwner, proxy = proxy)
             }
             if (!resp.isSuccessful) throw AtpException(resp.code, obj.str("message") ?: obj.str("error") ?: Transient.message(resp.code), obj.str("error"))
-            if (method == "GET") Graph.offline.remember(cacheKey, obj, namespace)
+            if (method == "GET" && !sendQueued) Graph.offline.remember(cacheKey, obj, namespace)
             obj
         }
     }
@@ -434,11 +439,14 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
         )
     }
 
+    /** Held while preferences are read, changed and written back, as each write replaces all of them. */
+    internal val preferencesLock = kotlinx.coroutines.sync.Mutex()
+
     /**
      * Saves moderation preferences to your account. Preferences this app doesn't manage (saved
      * feeds, interests, and so on) are kept as they are.
      */
-    suspend fun saveModerationPrefs(p: Moderation.Prefs) {
+    suspend fun saveModerationPrefs(p: Moderation.Prefs): Unit = preferencesLock.withLock {
         requireSession()
         val managed = setOf("adultContentPref", "mutedWordsPref", "hiddenPostsPref").map { prefType + it }
         val current = (call("GET", "app.bsky.actor.getPreferences")["preferences"] as? JsonArray).orEmpty().mapNotNull { it.obj }
@@ -499,8 +507,7 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
     suspend fun pinnedFeeds(): List<PinnedFeed> {
         if (session == null) return listOf(PinnedFeed("feed", discoverFeed, "Discover"))
         val prefs = (call("GET", "app.bsky.actor.getPreferences")["preferences"] as? JsonArray).orEmpty().mapNotNull { it.obj }
-        val saved = prefs.lastOrNull { it.str("\$type") == prefType + "savedFeedsPrefV2" }?.get("items") as? JsonArray
-        val pinned = saved.orEmpty().mapNotNull { it.obj }.filter { (it["pinned"] as? JsonPrimitive)?.content == "true" }
+        val pinned = SavedFeeds.entries(prefs, discoverFeed).mapNotNull { it.obj }.filter { (it["pinned"] as? JsonPrimitive)?.content == "true" }
             .mapNotNull { o -> (o.str("type") ?: return@mapNotNull null) to (o.str("value") ?: return@mapNotNull null) }
         if (pinned.isEmpty()) return listOf(PinnedFeed("timeline", "following", "Following"), PinnedFeed("feed", discoverFeed, "Discover"))
         val feedUris = pinned.filter { it.first == "feed" }.map { it.second }
@@ -555,8 +562,9 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
         return ThreadNode(post, replies)
     }
 
-    suspend fun searchPosts(q: String, cursor: String? = null, latest: Boolean = false): Page<Post> {
-        val o = call("GET", "app.bsky.feed.searchPosts", mapOf("q" to q, "limit" to "30", "cursor" to cursor, "sort" to if (latest) "latest" else "top"))
+    /** [filters] come from [SearchFilters.parameters]. */
+    suspend fun searchPosts(q: String, cursor: String? = null, latest: Boolean = false, filters: Map<String, String> = emptyMap()): Page<Post> {
+        val o = call("GET", "app.bsky.feed.searchPosts", PostSearch.parameters(q, cursor, latest, filters))
         return Page((o["posts"] as? JsonArray).orEmpty().mapNotNull { it.obj?.let(::parsePost) }, o.str("cursor"))
     }
 

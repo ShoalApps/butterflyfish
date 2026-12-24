@@ -37,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DynamicFeed
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Favorite
@@ -125,6 +126,7 @@ import io.github.shoalapps.blobfish.data.Profile
 import io.github.shoalapps.blobfish.data.Thread
 import io.github.shoalapps.blobfish.data.ThreadNode
 import io.github.shoalapps.blobfish.data.compact
+import io.github.shoalapps.blobfish.data.suggestPeople
 import io.github.shoalapps.blobfish.data.shortAgo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
@@ -258,7 +260,7 @@ fun <T> PagedList(
 }
 
 @Composable
-private fun FeedRow(item: FeedItem, nav: Nav, following: Boolean = false) {
+internal fun FeedRow(item: FeedItem, nav: Nav, following: Boolean = false) {
     val prefs = Graph.store.moderation.collectAsState().value
     // Reply, repost and quote options are for the Following timeline only, as in Bluesky's app.
     if (following && Moderation.hiddenInFeed(item, prefs)) return
@@ -282,7 +284,7 @@ private fun FeedRow(item: FeedItem, nav: Nav, following: Boolean = false) {
 // ---------------- Home ----------------
 
 @Composable
-fun HomeScreen(nav: Nav, onSearch: () -> Unit, onCompose: () -> Unit, onDrafts: () -> Unit) {
+fun HomeScreen(nav: Nav, onSearch: () -> Unit, onCompose: () -> Unit, onDrafts: () -> Unit, onFeeds: () -> Unit = {}) {
     val session by Graph.store.session.collectAsState()
     val feedGeneration by Graph.store.feedGeneration.collectAsState()
     val settings by Graph.store.settings.collectAsState()
@@ -290,27 +292,48 @@ fun HomeScreen(nav: Nav, onSearch: () -> Unit, onCompose: () -> Unit, onDrafts: 
     val owner = session?.let { it.did + "|" + it.pds }
     val hasDrafts = remember(owner, draftChanges) { owner?.let { Graph.drafts.list(it).isNotEmpty() } == true }
     // Your pinned feeds as tabs, in the order you set in Bluesky, like Bluesky's home.
-    val feeds by produceState(listOf(io.github.shoalapps.blobfish.data.Atp.PinnedFeed("feed", Graph.atp.discoverFeed, "Discover")), owner, settings.appView) {
-        value = listOf(io.github.shoalapps.blobfish.data.Atp.PinnedFeed("feed", Graph.atp.discoverFeed, "Discover"))
-        runCatching { Graph.atp.pinnedFeeds() }.onSuccess { if (it.isNotEmpty()) value = it }
+    // Until Bluesky answers, the tabs from last time; a change on the Feeds screen fetches them again.
+    val feedsSaved by io.github.shoalapps.blobfish.data.SavedFeedsSync.saves.collectAsState()
+    var feeds by remember(owner, settings.appView) {
+        mutableStateOf(owner?.let { io.github.shoalapps.blobfish.data.LocalChoices.homeFeeds(it) }.orEmpty().ifEmpty {
+            listOf(io.github.shoalapps.blobfish.data.Atp.PinnedFeed("feed", Graph.atp.discoverFeed, "Discover"))
+        })
+    }
+    LaunchedEffect(owner, settings.appView, feedsSaved) {
+        val latest = runCatching { Graph.atp.pinnedFeeds() }.getOrNull().orEmpty()
+        ensureActive()
+        if (latest.isNotEmpty() && Graph.offline.owner() == owner) {
+            feeds = latest
+            if (owner != null) io.github.shoalapps.blobfish.data.LocalChoices.saveHomeFeeds(owner, latest)
+        }
     }
     val hiddenFollows by Graph.store.hiddenFollows.collectAsState()
     val homeFeeds = remember(feeds, hiddenFollows.isNotEmpty()) {
         if (hiddenFollows.isEmpty()) feeds
         else feeds + io.github.shoalapps.blobfish.data.Atp.PinnedFeed("hidden", "", "Hidden follows")
     }
-    var tab by remember(homeFeeds, owner) { mutableStateOf(0) }
+    // Remembered by feed rather than position, on this phone, for each account.
+    var selectedFeed by remember(owner) { mutableStateOf(io.github.shoalapps.blobfish.data.LocalChoices.homeTab(owner)) }
+    val tab = io.github.shoalapps.blobfish.data.HomeTabs.index(homeFeeds, selectedFeed)
+    fun selectTab(feed: io.github.shoalapps.blobfish.data.Atp.PinnedFeed) {
+        val key = io.github.shoalapps.blobfish.data.HomeTabs.key(feed)
+        selectedFeed = key
+        io.github.shoalapps.blobfish.data.LocalChoices.saveHomeTab(owner, key)
+    }
     Scaffold(
         contentWindowInsets = WindowInsets(0),
         topBar = {
             Column {
                 TopAppBar(
                     title = { Wordmark() },
-                    actions = { IconButton(onClick = onSearch) { Icon(Icons.Rounded.Search, "Search") } },
+                    actions = {
+                        IconButton(onClick = onFeeds) { Icon(Icons.Rounded.DynamicFeed, "Feeds") }
+                        IconButton(onClick = onSearch) { Icon(Icons.Rounded.Search, "Search") }
+                    },
                 )
                 if (homeFeeds.size > 1) {
                     androidx.compose.material3.PrimaryScrollableTabRow(selectedTabIndex = tab.coerceIn(0, homeFeeds.lastIndex), edgePadding = 12.dp) {
-                        homeFeeds.forEachIndexed { i, f -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(f.name, localise = f.kind == "hidden", maxLines = 1) }) }
+                        homeFeeds.forEachIndexed { i, f -> Tab(selected = tab == i, onClick = { selectTab(f) }, text = { Text(f.name, localise = f.kind == "hidden", maxLines = 1) }) }
                     }
                 }
             }
@@ -411,6 +434,13 @@ class SearchVm : ViewModel() {
     var pageError by mutableStateOf<String?>(null); private set
     var peopleCursor by mutableStateOf<String?>(null); private set
     var peopleLoadingMore by mutableStateOf(false); private set
+    /** You're part-way through a new search, so suggestions show instead of the last results. */
+    var typing by mutableStateOf(false); private set
+    var suggestions by mutableStateOf<List<Author>>(emptyList()); private set
+    var filters by mutableStateOf(io.github.shoalapps.blobfish.data.SearchFilters()); private set
+    private var filterParameters: Map<String, String> = emptyMap()
+    private var suggestJob: kotlinx.coroutines.Job? = null
+    private var openedWith: String? = null
     private var submittedQuery = ""
     private var peopleJob: kotlinx.coroutines.Job? = null
     private var postsJob: kotlinx.coroutines.Job? = null
@@ -420,9 +450,42 @@ class SearchVm : ViewModel() {
         if (submitted.isEmpty()) return
         query = q
         submittedQuery = submitted
+        typing = false
+        suggestJob?.cancel()
         searched = true
         refreshPosts()
         refreshPeople()
+    }
+
+    /** Runs the search a link asked for, once: coming back to it later keeps whatever you searched for since. */
+    fun open(q: String) {
+        if (openedWith == q) return
+        openedWith = q
+        search(q)
+    }
+
+    fun type(text: String) {
+        query = text
+        typing = true
+        // Each keystroke cancels the last lookup, so an old answer can't replace a newer one.
+        suggestJob?.cancel()
+        suggestions = emptyList()
+        val typed = text.trim().removePrefix("@")
+        // Tags and quoted phrases aren't people.
+        if (typed.isEmpty() || typed.startsWith("#") || typed.startsWith("\"")) return
+        suggestJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(250)
+            suggestions = try { Graph.atp.suggestPeople(typed) }
+                catch (e: CancellationException) { throw e }
+                // The search itself will say what's wrong.
+                catch (_: Exception) { emptyList() }
+        }
+    }
+
+    fun filterPosts(changed: io.github.shoalapps.blobfish.data.SearchFilters) {
+        if (filters == changed) return
+        filters = changed
+        if (searched) refreshPosts()
     }
 
     fun refreshPeople() {
@@ -471,6 +534,7 @@ class SearchVm : ViewModel() {
         postsJob?.cancel()
         posts = emptyList()
         postCursor = null
+        filterParameters = filters.parameters()
         error = null
         loadingMore = false
         loading = true
@@ -487,10 +551,11 @@ class SearchVm : ViewModel() {
     private fun requestPosts(cursor: String?) {
         val submitted = submittedQuery
         val showLatest = latest
+        val narrowed = filterParameters
         pageError = null
         postsJob = viewModelScope.launch {
             try {
-                val page = Graph.atp.searchPosts(submitted, cursor, showLatest)
+                val page = Graph.atp.searchPosts(submitted, cursor, showLatest, narrowed)
                 ensureActive()
                 posts = (posts + page.items).distinctBy { it.uri }
                 postCursor = page.cursor?.takeUnless { it == cursor }
@@ -511,7 +576,10 @@ class SearchVm : ViewModel() {
 
 @Composable
 fun SearchScreen(nav: Nav, onBack: () -> Unit, initial: String? = null, vm: SearchVm = viewModel()) {
-    LaunchedEffect(initial) { if (initial != null && vm.query != initial) vm.search(initial) }
+    LaunchedEffect(initial) { if (initial != null) vm.open(initial) }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    // Searches you make yourself are remembered; tags and links you tap aren't.
+    val submit = { q: String -> focus.clearFocus(); io.github.shoalapps.blobfish.data.LocalChoices.addSearch(q); vm.search(q) }
     val settings by Graph.store.settings.collectAsState()
     val prefs by Graph.store.moderation.collectAsState()
     val signedIn = Graph.store.session.collectAsState().value != null
@@ -558,30 +626,34 @@ fun SearchScreen(nav: Nav, onBack: () -> Unit, initial: String? = null, vm: Sear
                     title = {
                         OutlinedTextField(
                             value = vm.query,
-                            onValueChange = { vm.query = it },
+                            onValueChange = vm::type,
                             placeholder = { Text("Search Bluesky") },
+                            trailingIcon = { if (vm.query.isNotEmpty()) IconButton(onClick = { vm.type("") }) { Icon(Icons.Rounded.Close, "Clear search") } },
                             singleLine = true,
                             shape = RoundedCornerShape(28.dp),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = { vm.search() }),
+                            keyboardActions = KeyboardActions(onSearch = { submit(vm.query) }),
                             modifier = Modifier.fillMaxWidth().padding(end = 12.dp),
                         )
                     },
                 )
-                PrimaryTabRow(selectedTabIndex = tab) {
+                if (vm.searched && !vm.typing) PrimaryTabRow(selectedTabIndex = tab) {
                     Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Posts") })
                     Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("People") })
                 }
             }
         },
     ) { pad ->
+        if (vm.query.isBlank() && (vm.typing || (!vm.searched && initial == null))) {
+            SearchStart(nav, Modifier.padding(top = pad.calculateTopPadding()), onSearch = submit)
+            return@Scaffold
+        }
+        if (vm.typing) {
+            SearchSuggestions(vm.query, vm.suggestions, nav, Modifier.padding(top = pad.calculateTopPadding())) { submit(vm.query) }
+            return@Scaffold
+        }
         LazyColumn(Modifier.fillMaxSize().padding(top = pad.calculateTopPadding()).wrapContentWidth().widthIn(max = 680.dp), state = listState, contentPadding = PaddingValues(bottom = 96.dp)) {
-            if (tab == 0 && vm.searched) item {
-                Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.material3.FilterChip(selected = !vm.latest, onClick = { vm.sortPosts(false) }, label = { Text("Top") })
-                    androidx.compose.material3.FilterChip(selected = vm.latest, onClick = { vm.sortPosts(true) }, label = { Text("Latest") })
-                }
-            }
+            if (tab == 0 && vm.searched) item { PostSearchChips(vm) }
             when {
                 (if (tab == 0) vm.loading else vm.peopleLoading) -> item { CenterLoading() }
                 tab == 0 && vm.error != null -> item { Message(vm.error!!, "Try again", vm::refreshPosts) }
@@ -589,6 +661,7 @@ fun SearchScreen(nav: Nav, onBack: () -> Unit, initial: String? = null, vm: Sear
                 vm.searched && tab == 0 && posts.isEmpty() -> item { Message(when {
                     scanningFilteredPages && online && vm.postCursor != null && vm.pageError == null -> "Looking for NSFW posts…"
                     settings.nsfwOnly -> "No matching NSFW posts"
+                    vm.filters.active -> "No posts found. Try taking off a filter."
                     else -> "No posts found. Try another search."
                 }) }
                 vm.searched && tab == 1 && vm.people.isEmpty() -> item { Message("No people found. Try another search.") }

@@ -127,6 +127,8 @@ class Nav(
     val engagement: (String, String) -> Unit = { _, _ -> },
     /** Opens search with this already typed in. */
     val search: (String) -> Unit = {},
+    /** Previews a feed or list, by its at:// address. */
+    val feed: (String) -> Unit = {},
 )
 
 fun toast(context: Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
