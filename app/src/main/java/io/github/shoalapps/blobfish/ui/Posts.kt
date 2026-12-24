@@ -117,6 +117,10 @@ class Nav(
     /** "followers" or "follows" for an account. */
     val people: (String, String) -> Unit = { _, _ -> },
     val editProfile: () -> Unit = {},
+    /** Opens the composer with this post quoted. */
+    val quote: (Post) -> Unit = {},
+    /** "likes", "reposts" or "quotes" of a post, by its URI. */
+    val engagement: (String, String) -> Unit = { _, _ -> },
 )
 
 fun toast(context: Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()

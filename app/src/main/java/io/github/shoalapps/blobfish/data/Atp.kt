@@ -192,12 +192,16 @@ object Transient {
 class Atp(private val http: OkHttpClient, private val store: Store) {
     private val json = Json { ignoreUnknownKeys = true }
     /** Bluesky's own "Discover" feed. */
-    private val MANY = "\u0000"
+    internal val MANY = "\u0000"
     val discoverFeed = "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.generator/whats-hot"
 
     private val session get() = store.session.value
 
-    private suspend fun call(
+    /**
+     * One XRPC request. Feature areas add their endpoints as extensions in their own files (data/Atp*.kt).
+     * [proxy] names the service your server should forward to (such as a labeler, for reports).
+     */
+    internal suspend fun call(
         method: String,
         nsid: String,
         params: Map<String, String?> = emptyMap(),
@@ -207,6 +211,7 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
         sendQueued: Boolean = false,
         expectedOwner: String? = null,
         attempt: Int = 0,
+        proxy: String? = null,
     ): JsonObject = withContext(Dispatchers.IO) {
         if (method == "POST" && !sendQueued && nsid in setOf("app.bsky.actor.putPreferences",
             "app.bsky.graph.muteActor", "app.bsky.graph.unmuteActor", "com.atproto.repo.putRecord")) {
@@ -239,13 +244,14 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
             header("atproto-accept-labelers", (listOf("${Moderation.BLUESKY_LABELER};redact") + store.moderation.value.labelers).joinToString(", "))
             // A chosen AppView: your server forwards Bluesky calls there instead of to Bluesky's.
             val appView = requestAppView
-            if (s != null && appView.isNotBlank() && nsid.startsWith("app.bsky.")) header("atproto-proxy", "did:web:${appView.toHttpUrl().host}#bsky_appview")
+            if (s != null && proxy != null) header("atproto-proxy", proxy)
+            else if (s != null && appView.isNotBlank() && nsid.startsWith("app.bsky.")) header("atproto-proxy", "did:web:${appView.toHttpUrl().host}#bsky_appview")
             if (method == "POST") post((body ?: JsonObject(emptyMap())).toString().toRequestBody("application/json".toMediaType()))
         }.build()
         // A fresh request (and DPoP proof) for each retry, so a busy server can't turn into a replay.
         suspend fun again(): JsonObject {
             kotlinx.coroutines.delay(Transient.delaysMs[attempt])
-            return call(method, nsid, params, body, auth, retried, sendQueued, expectedOwner, attempt + 1)
+            return call(method, nsid, params, body, auth, retried, sendQueued, expectedOwner, attempt + 1, proxy)
         }
         val response = try {
             http.newCall(req).execute()
@@ -264,16 +270,16 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
                 BskyOAuth.remember(url.toString(), resp)
                 val challenge = resp.header("WWW-Authenticate").orEmpty()
                 // The PDS wants a fresh nonce: try again with it.
-                if (resp.code == 401 && challenge.contains("use_dpop_nonce") && !retried) return@withContext call(method, nsid, params, body, auth, retried = true, sendQueued = sendQueued, expectedOwner = expectedOwner)
+                if (resp.code == 401 && challenge.contains("use_dpop_nonce") && !retried) return@withContext call(method, nsid, params, body, auth, retried = true, sendQueued = sendQueued, expectedOwner = expectedOwner, proxy = proxy)
                 // The access token ran out: refresh it and try again.
                 if (resp.code == 401 && (challenge.contains("invalid_token") || obj.str("error") == "invalid_token") && !retried) {
                     refreshSession(s)
-                    return@withContext call(method, nsid, params, body, auth, retried = true, sendQueued = sendQueued, expectedOwner = expectedOwner)
+                    return@withContext call(method, nsid, params, body, auth, retried = true, sendQueued = sendQueued, expectedOwner = expectedOwner, proxy = proxy)
                 }
             }
             if (resp.code == 400 && obj.str("error") == "ExpiredToken" && s != null && !retried) {
                 refreshSession(s)
-                return@withContext call(method, nsid, params, body, auth, retried = true, sendQueued = sendQueued, expectedOwner = expectedOwner)
+                return@withContext call(method, nsid, params, body, auth, retried = true, sendQueued = sendQueued, expectedOwner = expectedOwner, proxy = proxy)
             }
             if (!resp.isSuccessful) throw AtpException(resp.code, obj.str("message") ?: obj.str("error") ?: Transient.message(resp.code), obj.str("error"))
             if (method == "GET") Graph.offline.remember(cacheKey, obj, namespace)
@@ -369,7 +375,7 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
 
     // ---- Moderation preferences (kept in your account, shared with every Bluesky app) ----
 
-    private val prefType = "app.bsky.actor.defs#"
+    internal val prefType = "app.bsky.actor.defs#"
 
     /** Your account's moderation preferences. */
     suspend fun moderationPrefs(): Moderation.Prefs {
@@ -571,9 +577,9 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
         call("POST", write.endpoint, body = write.body, sendQueued = true, expectedOwner = write.owner)
     }
 
-    private fun requireSession() = session ?: throw AtpException(401, "Sign in to do that")
+    internal fun requireSession() = session ?: throw AtpException(401, "Sign in to do that")
 
-    private suspend fun createRecord(collection: String, record: JsonObject): String {
+    internal suspend fun createRecord(collection: String, record: JsonObject): String {
         val s = requireSession()
         val key = RecordKeys.next()
         val body = buildJsonObject {
@@ -583,7 +589,7 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
         return "at://"+s.did+"/"+collection+"/"+key
     }
 
-    private suspend fun deleteRecord(uri: String) {
+    internal suspend fun deleteRecord(uri: String) {
         val s = requireSession()
         val (collection, rkey) = uri.removePrefix("at://").split("/").let { it[1] to it[2] }
         require(uri.startsWith("at://"+s.did+"/")) { "This action belongs to another account" }
@@ -609,8 +615,8 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
         store.rememberDeletedPost(uri)
     }
 
-    private fun subject(p: Post) = buildJsonObject { put("uri", p.uri); put("cid", p.cid) }
-    private fun now() = Instant.now().toString()
+    internal fun subject(p: Post) = buildJsonObject { put("uri", p.uri); put("cid", p.cid) }
+    internal fun now() = Instant.now().toString()
 
     suspend fun like(p: Post): String = createRecord("app.bsky.feed.like", buildJsonObject {
         put("\$type", "app.bsky.feed.like"); put("subject", subject(p)); put("createdAt", now())
@@ -755,7 +761,7 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
         recordState = { collection, uri, value -> Graph.offline.recordState(collection, uri, value) },
         unknown = { CompatibilityRuntime.bluesky.record(it) },
     )
-    private fun feedPage(o: JsonObject) = parser.feedPage(o)
+    internal fun feedPage(o: JsonObject) = parser.feedPage(o)
     fun parseAuthor(o: JsonObject) = parser.parseAuthor(o)
     fun parsePost(o: JsonObject) = parser.parsePost(o)
 
@@ -786,7 +792,7 @@ internal val JsonElement?.obj get() = this as? JsonObject
 internal fun JsonObject?.str(key: String) = (this?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
 internal fun JsonObject?.int(key: String) = (this?.get(key) as? JsonPrimitive)?.content?.toIntOrNull() ?: 0
 internal val JsonElement?.bool get() = (this as? JsonPrimitive)?.content?.toBooleanStrictOrNull()
-private fun JsonArray?.orEmpty(): List<JsonElement> = this ?: emptyList()
+internal fun JsonArray?.orEmpty(): List<JsonElement> = this ?: emptyList()
 
 /** "3m", "5h", "2d", or a date for anything older, the way Bluesky shows times. */
 fun shortAgo(at: Instant?): String {
