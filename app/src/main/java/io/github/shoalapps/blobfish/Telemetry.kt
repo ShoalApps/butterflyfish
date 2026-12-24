@@ -7,7 +7,7 @@ import io.github.shoalapps.common.reports.ErrorReports
 
 /**
  * CuttleFeed's error reports, handled by the shared Shoal library: only with your agreement, never your
- * accounts, history or anything identifying. See https://shoalapps.github.io/privacy.html
+ * accounts, history or anything identifying. See the privacy policy on the website.
  */
 object Telemetry {
     private val reports = ErrorReports(ErrorReports.Config(
@@ -21,6 +21,7 @@ object Telemetry {
         sendLabel = "Send reports",
         declineLabel = "No thanks",
         privacyLabel = "Privacy policy",
+        privacyUrl = Addresses.site + "/privacy.html",
     ))
 
     /** Whether reports are on (for the Settings switch). */
