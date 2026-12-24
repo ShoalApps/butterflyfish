@@ -43,7 +43,7 @@ fun CompatibilityScreen(onBack: () -> Unit) {
                     TextButton(onClick = { openLink(context, "https://github.com/bluesky-social/atproto/commit/$commit") }) { Text("Schema source commit ${commit.take(7)}") }
                 }
                 if (loaded.isFailure) Text("Couldn't read the bundled compatibility information.")
-                Text("Post content Butterflyfish doesn't show yet", style = MaterialTheme.typography.titleMedium)
+                Text("Post content CuttleFeed doesn't show yet", style = MaterialTheme.typography.titleMedium)
             }
             items(data?.features?.filter { !it.rendered }.orEmpty(), key = { "feature:${it.id}" }) { feature ->
                 Column {
@@ -59,14 +59,14 @@ fun CompatibilityScreen(onBack: () -> Unit) {
             items(bluesky.toList(), key = { "bsky:${it.first}" }) { (id, count) -> Text("$id · $count", localise = false) }
             item {
                 Text("X", style = MaterialTheme.typography.headlineSmall)
-                Text("X has no public client source. Butterflyfish follows data returned to X's own website. Website changes can still break reading and may need app updates. Public API tracker changes inform a review issue; they never auto-change the app.")
+                Text("X has no public client source. CuttleFeed follows data returned to X's own website. Website changes can still break reading and may need app updates. Public API tracker changes inform a review issue; they never auto-change the app.")
                 Text("Unrecognised X items", style = MaterialTheme.typography.titleMedium)
                 if (x.isEmpty()) Text("No unrecognised types counted yet")
             }
             items(x.toList(), key = { "x:${it.first}" }) { (id, count) -> Text("$id · $count", localise = false) }
             item {
-                TextButton(onClick = { openLink(context, "https://github.com/ShoalApps/butterflyfish/issues?q=is%3Aissue+%22Bluesky+changed%3A+features+to+add%22") }) { Text("Bluesky features update issue") }
-                TextButton(onClick = { openLink(context, "https://github.com/ShoalApps/butterflyfish/issues?q=is%3Aissue+%22X+changes+to+check%22") }) { Text("X changes to check") }
+                TextButton(onClick = { openLink(context, io.github.shoalapps.blobfish.Addresses.REPO + "/issues?q=is%3Aissue+%22Bluesky+changed%3A+features+to+add%22") }) { Text("Bluesky features update issue") }
+                TextButton(onClick = { openLink(context, io.github.shoalapps.blobfish.Addresses.REPO + "/issues?q=is%3Aissue+%22X+changes+to+check%22") }) { Text("X changes to check") }
                 TextButton(onClick = { io.github.shoalapps.blobfish.WhatsNew.open() }) { Text("What's new") }
             }
         }

@@ -1,8 +1,8 @@
-<p align="center"><a href="https://shoalapps.github.io/"><img src="https://raw.githubusercontent.com/ShoalApps/shoalapps.github.io/main/assets/readme/butterflyfish.svg" alt="Butterflyfish - a Shoal app, with the rest of the Shoal family" width="100%"></a></p>
+<p align="center"><a href="https://shoalapps.github.io/"><img src="https://raw.githubusercontent.com/ShoalApps/shoalapps.github.io/main/assets/readme/butterflyfish.svg" alt="CuttleFeed - one of the Cuttle Apps, with the rest of the family" width="100%"></a></p>
 
 *Formerly Blobfish.*
 
-A Material You client for Bluesky, with an X tab, part of [Shoal](https://shoalapps.github.io): open-source Android apps
+A Material You client for Bluesky, with an X tab, part of [Cuttle Apps](https://shoalapps.github.io): open-source Android apps
 that take on your wallpaper's colours.
 
 - Jetpack Compose and Material 3 Expressive: wallpaper colours, a navigation rail on big screens,
@@ -23,7 +23,7 @@ that take on your wallpaper's colours.
 
 ## Getting the APK
 
-Every push to `main` builds a signed release. Install `Butterflyfish.apk` from the newest
+Every push to `main` builds a signed release. Install `CuttleFeed.apk` from the newest
 [release](https://github.com/ShoalApps/butterflyfish/releases/latest).
 
 ## Privacy
@@ -35,7 +35,9 @@ asks GitHub whether there's a newer version. Your session is stored only on your
 
 Free software under the **GNU General Public License v3.0 or later**. See [LICENSE](LICENSE).
 
-Butterflyfish is not affiliated with, endorsed by or sponsored by Bluesky Social PBC.
+CuttleFeed was called Butterflyfish until December 2026, and Blobfish before that. The Android package name keeps the old one so that updates still install.
+
+CuttleFeed is not affiliated with, endorsed by or sponsored by Bluesky Social PBC.
 
 ## Privacy and legal
 
@@ -43,7 +45,7 @@ No ads, no tracking, nothing sent to us unless you agree to anonymous error repo
 
 ## Support
 
-Shoal is free, open source and has no ads. If you'd like to help it keep going, you can [support Shoal on Liberapay](https://liberapay.com/ShoalApps).
+Cuttle Apps are free, open source and have no ads. If you'd like to help keep them going, you can [support them on Liberapay](https://liberapay.com/ShoalApps).
 
 ## Release notes
 

@@ -33,7 +33,7 @@ object XAccountList {
 }
 
 /**
- * Several X accounts. X signs you in with cookies on its website, which Butterflyfish reads in a
+ * Several X accounts. X signs you in with cookies on its website, which CuttleFeed reads in a
  * hidden page, and that page holds one account at a time. So each account's cookies are kept
  * here, and switching puts the chosen account's cookies on the page in place of the current one's.
  * They stay in this app's private storage, like the page's own cookies.

@@ -98,7 +98,7 @@ object Alerts {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         fun builder(title: String) = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_widget_badge)
+            .setSmallIcon(R.drawable.ic_stat_cuttle)
             .setContentTitle(title)
             .setContentIntent(open)
             .setAutoCancel(true)

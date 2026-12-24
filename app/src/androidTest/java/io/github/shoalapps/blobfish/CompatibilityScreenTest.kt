@@ -14,7 +14,7 @@ class CompatibilityScreenTest {
         compose.setContent { MaterialTheme { CompatibilityScreen(onBack = {}) } }
         compose.onNodeWithText("Staying up to date").assertIsDisplayed()
         compose.onNodeWithText("Bluesky", useUnmergedTree = true).assertIsDisplayed()
-        compose.onNodeWithText("Post content Butterflyfish doesn't show yet").assertExists()
+        compose.onNodeWithText("Post content CuttleFeed doesn't show yet").assertExists()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Unrecognised X items"))
         compose.onNodeWithText("Unrecognised X items").assertIsDisplayed()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("What's new"))

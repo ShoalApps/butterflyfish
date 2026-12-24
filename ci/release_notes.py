@@ -20,8 +20,9 @@ def entries(previous_tag):
         return current
     listed = git("ls-tree", "--name-only", previous_tag, "--", str(ASSET))
     previous = json.loads(git("show", f"{previous_tag}:{ASSET}")) if listed else []
-    if current and current != previous:
-        return current
+    new = [entry for entry in current if entry not in previous]
+    if new:
+        return new
     subjects = git("log", "--no-merges", "--format=%s", f"{previous_tag}..HEAD").splitlines()
     titles = [re.sub(r" \(#\d+\)$", "", subject) for subject in subjects]
     return [{"title": title, "body": ""} for title in dict.fromkeys(titles)] or [
@@ -35,7 +36,7 @@ def main():
     bullets = [f"- **{e['title']}** — {e['body']}" if e["body"] else f"- {e['title']}" for e in entries(previous_tag)]
     Path(body_path).write_text(
         "## What's new\n\n" + "\n".join(bullets) +
-        "\n\nInstall `Butterflyfish.apk` below. Butterflyfish is free software under the GPL-3.0 "
+        "\n\nInstall `CuttleFeed.apk` below. CuttleFeed is free software under the GPL-3.0 "
         "and is not affiliated with Bluesky Social PBC.\n",
         encoding="utf-8",
     )

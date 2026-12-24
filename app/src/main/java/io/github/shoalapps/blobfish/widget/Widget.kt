@@ -48,7 +48,7 @@ class BlobfishWidget : GlanceAppWidget() {
         val main = io.github.shoalapps.blobfish.MainActivity::class.java
         provideContent {
             GlanceTheme {
-                QuickWidget("Butterflyfish", actionStartActivity(Intent(context, io.github.shoalapps.blobfish.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)),
+                QuickWidget("CuttleFeed", actionStartActivity(Intent(context, io.github.shoalapps.blobfish.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)),
                         Triple(R.drawable.ic_w_edit, "Post", open(context, "blobfish://compose", main)),
                         Triple(R.drawable.ic_w_bell, "Notifications", open(context, "blobfish://notifications", main)),
                         Triple(R.drawable.ic_w_search, "Search", open(context, "blobfish://search", main)),
@@ -81,7 +81,7 @@ internal fun WidgetButton(icon: Int, label: String, action: Action, modifier: Gl
 @Composable
 internal fun WidgetHeader(name: String, open: Action) {
     Row(GlanceModifier.fillMaxWidth().clickable(open), verticalAlignment = Alignment.CenterVertically) {
-        Image(ImageProvider(R.drawable.ic_widget_badge), null, GlanceModifier.size(26.dp), colorFilter = ColorFilter.tint(GlanceTheme.colors.primary))
+        Image(ImageProvider(R.drawable.ic_stat_cuttle), null, GlanceModifier.size(26.dp), colorFilter = ColorFilter.tint(GlanceTheme.colors.primary))
         Text(name, style = TextStyle(color = GlanceTheme.colors.onSurface, fontWeight = FontWeight.Bold, fontSize = 16.sp), modifier = GlanceModifier.padding(start = 6.dp))
     }
 }
@@ -124,7 +124,7 @@ internal fun QuickWidget(name: String, launch: Action, vararg buttons: Triple<In
     WidgetSurface {
         if (short) {
             Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                Image(ImageProvider(R.drawable.ic_widget_badge), name, GlanceModifier.size(32.dp).clickable(launch), colorFilter = ColorFilter.tint(GlanceTheme.colors.primary))
+                Image(ImageProvider(R.drawable.ic_stat_cuttle), name, GlanceModifier.size(32.dp).clickable(launch), colorFilter = ColorFilter.tint(GlanceTheme.colors.primary))
                 buttons.forEach { (icon, label, action) -> WidgetButton(icon, label, action, GlanceModifier.defaultWeight()) }
             }
         } else {

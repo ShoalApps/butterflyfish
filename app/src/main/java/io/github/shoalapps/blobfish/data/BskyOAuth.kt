@@ -32,6 +32,10 @@ import java.security.spec.ECGenParameterSpec
  * Signing in with Bluesky's own sign-in page (AT Protocol OAuth): your password and two-factor stay
  * with Bluesky, and the app gets tokens bound to a key that never leaves this phone (DPoP).
  * The app's public description lives at [CLIENT_ID]; see atproto.com/specs/oauth.
+ *
+ * [CLIENT_ID] is this app's identity to Bluesky, and every signed-in account's tokens belong to it.
+ * It must keep answering at this exact address: if it stops, nobody can sign in or stay signed in.
+ * Changing it signs everyone out, so it doesn't follow a rename of the app or the organisation.
  */
 object BskyOAuth {
     const val CLIENT_ID = "https://shoalapps.github.io/oauth/blobfish.json"

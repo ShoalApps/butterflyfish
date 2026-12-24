@@ -13,12 +13,14 @@ android {
     defaultConfig {
         // Shoal\'s Sentry address, given to release builds by CI; blank means reports are off.
         buildConfigField("String", "SENTRY_DSN", "\"${System.getenv("SENTRY_DSN") ?: ""}\"")
+        // Whoever builds the app hosts its updates, website and source (Addresses.kt).
+        buildConfigField("String", "GITHUB_OWNER", "\"${System.getenv("GITHUB_REPOSITORY_OWNER") ?: "ShoalApps"}\"")
         applicationId = "io.github.shoalapps.blobfish"
         minSdk = 26
         targetSdk = 36
         versionCode = buildNumber
         versionName = "0.1.$buildNumber"
-        resValue("string", "app_name", "Butterflyfish")
+        resValue("string", "app_name", "CuttleFeed")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -43,7 +45,7 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-dev"
-            resValue("string", "app_name", "Butterflyfish Dev")
+            resValue("string", "app_name", "CuttleFeed Dev")
         }
     }
 

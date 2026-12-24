@@ -47,7 +47,7 @@ data class Relations(
 
     /**
      * Brings a saved view up to date with these relations. Views come in two shapes: Bluesky's own
-     * answers, which keep this under "viewer", and the feeds Butterflyfish saves, which don't.
+     * answers, which keep this under "viewer", and the feeds CuttleFeed saves, which don't.
      */
     fun patch(element: JsonElement): JsonElement = when (element) {
         is JsonArray -> JsonArray(element.map(::patch))

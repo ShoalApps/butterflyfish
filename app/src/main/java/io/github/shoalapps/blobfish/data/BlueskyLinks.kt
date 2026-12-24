@@ -1,6 +1,6 @@
 package io.github.shoalapps.blobfish.data
 
-/** Somewhere in Bluesky that a link leads to, and Butterflyfish can open itself. */
+/** Somewhere in Bluesky that a link leads to, and CuttleFeed can open itself. */
 sealed interface BlueskyLink {
     data class Profile(val actor: String) : BlueskyLink
     data class Post(val uri: String) : BlueskyLink
@@ -40,7 +40,7 @@ object BlueskyLinks {
 
     fun isList(uri: String) = record(uri)?.collection == LIST
 
-    /** Null for a link to somewhere Butterflyfish has no screen for. */
+    /** Null for a link to somewhere CuttleFeed has no screen for. */
     fun parse(link: String): BlueskyLink? {
         val text = link.trim()
         if (text.startsWith("at://")) {
