@@ -65,6 +65,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import io.github.shoalapps.blobfish.data.BlueskyLink
+import io.github.shoalapps.blobfish.data.BlueskyLinks
 import io.github.shoalapps.blobfish.data.Post
 import io.github.shoalapps.blobfish.ui.Composer
 import io.github.shoalapps.blobfish.ui.HomeScreen
@@ -138,6 +140,14 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Where a link opens in the app. */
+private fun routeTo(link: BlueskyLink): String = when (link) {
+    is BlueskyLink.Post -> "post/${Uri.encode(link.uri)}"
+    is BlueskyLink.Profile -> "profile/${Uri.encode(link.actor)}"
+    is BlueskyLink.Feed -> "feed/${Uri.encode(link.uri)}"
+    is BlueskyLink.Search -> "search?q=${Uri.encode(link.query)}"
+}
+
 private fun NavHostController.goTab(route: String) = navigate(route) {
     popUpTo(graph.findStartDestination().id) { saveState = true }
     launchSingleTop = true
@@ -163,9 +173,10 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
             reply = { p -> replyTo = p; composing = true },
             people = { kind, actor -> navController.navigate("people/$kind/${Uri.encode(actor)}") },
             editProfile = { navController.navigate("editprofile") },
+            feed = { uri -> navController.navigate("feed/${Uri.encode(uri)}") },
         )
     }
-    // bsky.app/profile/<handle> and bsky.app/profile/<handle>/post/<id> open inside the app.
+    // bsky.app and at:// links to accounts, posts, feeds and lists open inside the app.
     LaunchedEffect(link) {
         // Back from Bluesky's sign-in page.
         if (link?.scheme == "io.github.shoalapps") {
@@ -187,9 +198,12 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
             onLinkHandled()
             return@LaunchedEffect
         }
-        val segs = link?.pathSegments ?: return@LaunchedEffect
-        if (segs.size >= 4 && segs[2] == "post") nav.post("at://${segs[1]}/app.bsky.feed.post/${segs[3]}")
-        else if (segs.size >= 2) nav.profile(segs[1])
+        if (link == null) return@LaunchedEffect
+        BlueskyLinks.parse(link.toString())?.let {
+            // While your X account is showing, Bluesky's screens aren't there to navigate yet.
+            if (Graph.store.settings.value.service == "x") Graph.store.updateSettings { s -> s.copy(service = "bluesky") }
+            pendingRoute = routeTo(it)
+        }
         onLinkHandled()
     }
     val settings by Graph.store.settings.collectAsState()
@@ -245,7 +259,9 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
                 },
             ) { pad ->
                 NavHost(navController, startDestination = "home", modifier = Modifier.padding(bottom = pad.calculateBottomPadding())) {
-                    composable("home") { HomeScreen(nav, onSearch = { navController.goTab("search") }, onCompose = { replyTo = null; composing = true }, onDrafts = { navController.navigate("drafts") }) }
+                    composable("home") { HomeScreen(nav, onSearch = { navController.goTab("search") }, onCompose = { replyTo = null; composing = true }, onDrafts = { navController.navigate("drafts") }, onFeeds = { navController.navigate("feeds") }) }
+                    composable("feeds") { io.github.shoalapps.blobfish.ui.FeedsScreen(nav, onBack = { navController.popBackStack() }, onSignIn = { navController.navigate("signin") }) }
+                    composable("feed/{uri}") { e -> io.github.shoalapps.blobfish.ui.FeedPreviewScreen(Uri.decode(e.arguments?.getString("uri").orEmpty()), nav, onBack = { navController.popBackStack() }, onSignIn = { navController.navigate("signin") }) }
                     composable("drafts") { io.github.shoalapps.blobfish.ui.DraftsScreen(nav, onBack = { navController.popBackStack() }) }
                     composable("search") { SearchScreen(nav, onBack = { navController.popBackStack() }) }
                     composable("search?q={q}") { e -> SearchScreen(nav, onBack = { navController.popBackStack() }, initial = e.arguments?.getString("q")) }

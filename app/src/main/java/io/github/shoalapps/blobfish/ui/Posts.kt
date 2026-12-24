@@ -121,6 +121,8 @@ class Nav(
     val quote: (Post) -> Unit = {},
     /** "likes", "reposts" or "quotes" of a post, by its URI. */
     val engagement: (String, String) -> Unit = { _, _ -> },
+    /** Previews a feed or list, by its at:// address. */
+    val feed: (String) -> Unit = {},
 )
 
 fun toast(context: Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
