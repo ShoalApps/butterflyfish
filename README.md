@@ -17,6 +17,7 @@ that take on your wallpaper's colours.
 - RSS, Atom and JSON feeds: add any website, read articles in a clean reader, star them, and import or export your list (OPML)
 - Lemmy: browse communities on any server without an account, or sign in to vote, save, subscribe and reply
 - One Home for all of it, newest first, or one source at a time
+- A full-screen video player: double-tap to skip, hold for double speed, captions, speed and quality, and the screen stays on while it plays
 - Pitch black theme and a post text size
 - mu-style formatting: fenced code blocks with syntax highlighting and `inline code`, alongside Bluesky's links, mentions and hashtags
 - Updates itself from GitHub releases (Android asks first)
