@@ -45,7 +45,8 @@ object Alerts {
         // Start from now, whatever happened since it was last on.
         prefs(context).edit().remove("watch").remove("lemmy-watch").apply()
         Graph.store.updateSettings { it.copy(systemNotifications = true) }
-        schedule(context)
+        // Afresh, so it runs now: until it has, there's nothing to compare new ones with.
+        schedule(context, androidx.work.ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE)
     }
 
     fun turnOff(context: Context) {
@@ -73,14 +74,14 @@ object Alerts {
     }
 
     /** Safe to call at every start: a check that's already planned is kept. */
-    fun schedule(context: Context) {
+    fun schedule(context: Context, existing: androidx.work.ExistingPeriodicWorkPolicy = androidx.work.ExistingPeriodicWorkPolicy.KEEP) {
         if (!Graph.store.settings.value.systemNotifications && !rssOn(context)) return
         // 15 minutes is the most often Android allows.
         val request = androidx.work.PeriodicWorkRequestBuilder<AlertsWorker>(15, TimeUnit.MINUTES)
             .setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build())
             .build()
         androidx.work.WorkManager.getInstance(context)
-            .enqueueUniquePeriodicWork(WORK, androidx.work.ExistingPeriodicWorkPolicy.KEEP, request)
+            .enqueueUniquePeriodicWork(WORK, existing, request)
     }
 
     /** Takes down what's showing from Bluesky: you've opened Notifications, or it belongs to another account now. */
