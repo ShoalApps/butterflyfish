@@ -370,7 +370,6 @@
   "Your server doesn't support signing in this way": "Ihr Server unterstützt keine Signatur auf diese Weise",
   "Your settings, history and sign-ins came across from the Tintloom version. You can uninstall it now; it won't get updates any more.": "Ihre Einstellungen, Ihr Verlauf und Ihre Anmeldungen kamen von der Tintloom-Version. Sie können sie jetzt deinstallieren; es werden keine Updates mehr erhalten.",
   "Yours to revisit": "Ihre zum Wiederbesuchen",
-  "atproto transition:generic": "atproto transition:generisch",
   "d MMM yyyy": "d MMM JJJJ",
   "followed you": "gefolgt von dir",
   "got {0} ({1} chars)": "got {0} ({1} chars)",

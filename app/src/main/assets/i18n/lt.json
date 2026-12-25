@@ -344,7 +344,6 @@
   "Your server doesn't support signing in this way": "Jūsų serveris nepalaiko pasirašymo tokiu būdu",
   "Your settings, history and sign-ins came across from the Tintloom version. You can uninstall it now; it won't get updates any more.": "Jūsų nustatymai, istorija ir signalai atėjo iš Tintloom versijos. Jūs galite jį pašalinti dabar; jis daugiau nebegaus naujinimų.",
   "Yours to revisit": "Jūsų vizitas",
-  "atproto transition:generic": "perėjimas prie atproto: generinis",
   "d MMM yyyy": "metai, mėnuo, diena",
   "followed you": "sekė paskui tave",
   "got {0} ({1} chars)": "gavo {0} ({1} žavesio)",

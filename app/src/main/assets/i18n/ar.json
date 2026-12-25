@@ -324,7 +324,6 @@
   "Your server doesn't support signing in this way": "خادمك لا يدعم التوقيع بهذه الطريقة",
   "Your settings, history and sign-ins came across from the Tintloom version. You can uninstall it now; it won't get updates any more.": "أجهزتك وتاريخك وعلامات اللافتات عبرت من نسخة تينتلوم يمكنك أن تفككها الآن",
   "Yours to revisit": "الخاص بك لإعادة النظر",
-  "atproto transition:generic": "المرحلة الانتقالية:",
   "d MMM yyyy": "d MMM yyyy",
   "followed you": "تبعتك",
   "got {0} ({1} chars)": "حصلت {0} ( {1} تشارز)",

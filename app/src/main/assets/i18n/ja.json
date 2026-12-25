@@ -352,7 +352,6 @@
   "Your server doesn't support signing in this way": "サーバは、この方法でサインインをサポートしていません",
   "Your settings, history and sign-ins came across from the Tintloom version. You can uninstall it now; it won't get updates any more.": "あなたの設定、履歴、サインインは、Tintloomバージョンから遭遇しました。 あなたは今それをアンインストールすることができます。 これ以上の更新は得ません。",
   "Yours to revisit": "再訪する",
-  "atproto transition:generic": "atproto 移行:ジェネリック",
   "d MMM yyyy": "d MMMのyyyy",
   "followed you": "フォローする",
   "got {0} ({1} chars)": "{0} ({1} chars) を取得する",

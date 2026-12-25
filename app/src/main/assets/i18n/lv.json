@@ -362,7 +362,6 @@
   "Your server doesn't support signing in this way": "Jūsu serveris neatbalsta parakstīšanu šādā veidā",
   "Your settings, history and sign-ins came across from the Tintloom version. You can uninstall it now; it won't get updates any more.": "Jūsu iestatījumi, vēsture un pierakstīšanās nāca pāri no Tintloom versiju. Jūs varat atinstalēt to tagad; tas nesaņems atjauninājumus vairāk.",
   "Yours to revisit": "Tavējais, lai pārskatītu",
-  "atproto transition:generic": "atproto transition:generic",
   "d MMM yyyy": "d MMM gggg",
   "followed you": "sekoja jums",
   "got {0} ({1} chars)": "tika {0} ({1} rakstzīmes)",

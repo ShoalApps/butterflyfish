@@ -53,7 +53,7 @@ data class Settings(
 }
 
 @Serializable
-private data class SavedSession(val did: String, val handle: String, val access: String, val refresh: String, val pds: String, val oauth: Boolean = false, val tokenUrl: String? = null)
+private data class SavedSession(val did: String, val handle: String, val access: String, val refresh: String, val pds: String, val oauth: Boolean = false, val tokenUrl: String? = null, val scope: String? = null)
 
 /** Settings and your Bluesky session, kept privately on the phone. */
 class Store(context: Context) {
@@ -65,7 +65,7 @@ class Store(context: Context) {
 
     private val _session = MutableStateFlow(
         prefs.getString("session", null)?.let { runCatching { json.decodeFromString<SavedSession>(it) }.getOrNull() }
-            ?.let { Session(it.did, it.handle, it.access, it.refresh, it.pds, it.oauth, it.tokenUrl) },
+            ?.let { Session(it.did, it.handle, it.access, it.refresh, it.pds, it.oauth, it.tokenUrl, it.scope) },
     )
     val session: StateFlow<Session?> = _session
 
@@ -75,14 +75,14 @@ class Store(context: Context) {
      */
     private val _accounts = MutableStateFlow(
         prefs.getString("accounts", null)?.let { runCatching { json.decodeFromString<List<SavedSession>>(it) }.getOrNull() }
-            ?.map { Session(it.did, it.handle, it.access, it.refresh, it.pds, it.oauth, it.tokenUrl) }
+            ?.map { Session(it.did, it.handle, it.access, it.refresh, it.pds, it.oauth, it.tokenUrl, it.scope) }
             ?: listOfNotNull(_session.value),
     )
     val accounts: StateFlow<List<Session>> = _accounts
 
     private fun saveAccounts(list: List<Session>) {
         _accounts.value = list
-        prefs.edit().putString("accounts", json.encodeToString(list.map { SavedSession(it.did, it.handle, it.access, it.refresh, it.pds, it.oauth, it.tokenUrl) })).apply()
+        prefs.edit().putString("accounts", json.encodeToString(list.map { SavedSession(it.did, it.handle, it.access, it.refresh, it.pds, it.oauth, it.tokenUrl, it.scope) })).apply()
     }
 
     /** Uses another signed-in account. Nothing is signed out. */
@@ -173,7 +173,7 @@ class Store(context: Context) {
         _session.value = s
         io.github.shoalapps.blobfish.Graph.offline.changed()
         if (s == null) { prefs.edit().remove("session").apply(); setModeration(Moderation.Prefs()) }
-        else prefs.edit().putString("session", json.encodeToString(SavedSession.serializer(), SavedSession(s.did, s.handle, s.access, s.refresh, s.pds, s.oauth, s.tokenUrl))).apply()
+        else prefs.edit().putString("session", json.encodeToString(SavedSession.serializer(), SavedSession(s.did, s.handle, s.access, s.refresh, s.pds, s.oauth, s.tokenUrl, s.scope))).apply()
         // Signing in adds the account (or renews its tokens); signing out removes it.
         saveAccounts(if (s != null) AccountList.upsert(_accounts.value, s) else previous?.let { AccountList.remove(_accounts.value, AccountList.key(it)) } ?: _accounts.value)
     }

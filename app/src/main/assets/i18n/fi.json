@@ -354,7 +354,6 @@
   "Your server doesn't support signing in this way": "Palvelimenne ei tue tällä tavoin allekirjoittamista",
   "Your settings, history and sign-ins came across from the Tintloom version. You can uninstall it now; it won't get updates any more.": "Asetuksesi, historiasi ja kirjautumisesi tulivat Tintloom-versiosta. Voit poistaa sen nyt; se ei saa enää päivityksiä.",
   "Yours to revisit": "Voit palata asiaan",
-  "atproto transition:generic": "atprototransition: geneerinen",
   "d MMM yyyy": "MMM yyyy",
   "followed you": "Seurasi sinua.",
   "got {0} ({1} chars)": "sai {0} ({1} chars)",

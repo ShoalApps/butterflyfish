@@ -361,7 +361,6 @@
   "Your server doesn't support signing in this way": "Váš server nepodporuje podepisování tímto způsobem",
   "Your settings, history and sign-ins came across from the Tintloom version. You can uninstall it now; it won't get updates any more.": "Vaše nastavení, historie a sign- iny narazily z Tintloom verze. Nyní ji můžete odinstalovat, už nebude dostávat aktualizace.",
   "Yours to revisit": "Vaše znovu navštívit",
-  "atproto transition:generic": "přechod na atproto: generický",
   "d MMM yyyy": "d MMM rrrr",
   "followed you": "následoval vás.",
   "got {0} ({1} chars)": "{0} ({1} znaky)",

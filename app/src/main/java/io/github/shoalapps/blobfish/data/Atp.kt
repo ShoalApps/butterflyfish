@@ -168,7 +168,9 @@ data class Notification(
 )
 
 /** Your sign-in. [oauth] sessions came from Bluesky's sign-in page and sign each request (DPoP). */
-data class Session(val did: String, val handle: String, val access: String, val refresh: String, val pds: String, val oauth: Boolean = false, val tokenUrl: String? = null)
+data class Session(val did: String, val handle: String, val access: String, val refresh: String, val pds: String, val oauth: Boolean = false, val tokenUrl: String? = null,
+    /** What Bluesky let this sign-in do; null for app passwords and sign-ins from before this was kept. */
+    val scope: String? = null)
 
 /** [error] is the server's error code, such as "invalid_grant", when it gave one. */
 class AtpException(val status: Int, message: String, val error: String? = null) : Exception(message)
@@ -724,14 +726,9 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
         put("\$type", "app.bsky.graph.follow"); put("subject", did); put("createdAt", now())
     })
 
-    /** Posts [text], turning links, @handles and #tags into facets. [replyTo] makes it a reply. */
-    /** A picture to attach: the uploaded blob, its alt text and size. */
-    data class Attachment(val blob: JsonObject, val alt: String, val width: Int, val height: Int)
-
-    suspend fun post(text: String, replyTo: Post? = null, images: List<Attachment> = emptyList(),
-        quote: Ref? = null, langs: List<String> = emptyList(), gate: PostGate? = null): String {
-        check(replyTo?.replyDisabled != true) { "Replies are restricted on this post" }
-        val facets = RichText.detect(text).mapNotNull { f ->
+    /** Links, @handles and #tags in [text], in the form Bluesky keeps them. */
+    internal suspend fun facetsOf(text: String): List<JsonObject> =
+        RichText.detect(text).mapNotNull { f ->
             val feature = when (f.kind) {
                 RichText.Facet.Kind.LINK -> buildJsonObject { put("\$type", "app.bsky.richtext.facet#link"); put("uri", f.value) }
                 RichText.Facet.Kind.TAG -> buildJsonObject { put("\$type", "app.bsky.richtext.facet#tag"); put("tag", f.value) }
@@ -749,6 +746,15 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
                 putJsonArray("features") { add(feature) }
             }
         }
+
+    /** Posts [text], turning links, @handles and #tags into facets. [replyTo] makes it a reply. */
+    /** A picture to attach: the uploaded blob, its alt text and size. */
+    data class Attachment(val blob: JsonObject, val alt: String, val width: Int, val height: Int)
+
+    suspend fun post(text: String, replyTo: Post? = null, images: List<Attachment> = emptyList(),
+        quote: Ref? = null, langs: List<String> = emptyList(), gate: PostGate? = null): String {
+        check(replyTo?.replyDisabled != true) { "Replies are restricted on this post" }
+        val facets = facetsOf(text)
         return createPost(buildJsonObject {
             put("\$type", "app.bsky.feed.post")
             put("text", text)
@@ -769,7 +775,7 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
 
     // ---- Parsing ----
 
-    private val parser = BlueskyParse(
+    internal val parser = BlueskyParse(
         recordState = { collection, uri, value -> Graph.offline.recordState(collection, uri, value) },
         unknown = { CompatibilityRuntime.bluesky.record(it) },
     )

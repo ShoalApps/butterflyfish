@@ -364,7 +364,6 @@
   "Your server doesn't support signing in this way": "Teie server ei toeta sellisel viisil allkirjastamist",
   "Your settings, history and sign-ins came across from the Tintloom version. You can uninstall it now; it won't get updates any more.": "Sinu seadistused, ajalugu ja sisselogimised leidsid aset Tintloomi versioonis. Selle saab nüüd eemaldada, sest see ei too enam värskendusi.",
   "Yours to revisit": "Sinu kord uuesti külastada.",
-  "atproto transition:generic": "atproto üleminek: geneeriline",
   "d MMM yyyy": "MM yyyyyy",
   "followed you": "järgnesid",
   "got {0} ({1} chars)": "Sain {0} ({1} chars)",

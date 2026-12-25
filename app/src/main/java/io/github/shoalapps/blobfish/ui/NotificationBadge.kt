@@ -109,6 +109,7 @@ internal fun NotificationBadgeUpdates() {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 NotificationBadge.refresh(owner)
+                MessagesBadge.refresh(owner)
                 delay(60_000)
             }
         }

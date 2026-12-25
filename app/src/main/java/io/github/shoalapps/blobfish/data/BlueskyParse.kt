@@ -134,7 +134,7 @@ class BlueskyParse(
         )
     }
 
-    private fun parseFacets(e: JsonElement?): List<RichText.Facet> = (e as? JsonArray).orEmpty().flatMap { f ->
+    internal fun parseFacets(e: JsonElement?): List<RichText.Facet> = (e as? JsonArray).orEmpty().flatMap { f ->
         val o = f.obj ?: return@flatMap emptyList()
         val s = o["index"].obj.int("byteStart"); val end = o["index"].obj.int("byteEnd")
         (o["features"] as? JsonArray).orEmpty().mapNotNull { feat ->
@@ -179,7 +179,7 @@ class BlueskyParse(
         else -> null
     }
 
-    private fun quote(embed: JsonObject?): Post? {
+    internal fun quote(embed: JsonObject?): Post? {
         val rec = quotedRecord(embed) ?: return null
         if (rec.str("\$type") != "app.bsky.embed.record#viewRecord") return null
         val author = rec["author"].obj?.let(::parseAuthor) ?: return null

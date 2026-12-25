@@ -342,7 +342,6 @@
   "Your server doesn't support signing in this way": "Ваш сервер не підтримує реєстрацію",
   "Your settings, history and sign-ins came across from the Tintloom version. You can uninstall it now; it won't get updates any more.": "Ви можете видалити його зараз, це не буде оновлень.",
   "Yours to revisit": "Ваше ім’я",
-  "atproto transition:generic": "перехід напрото:загальна",
   "d MMM yyyy": "д ММММ yyyy",
   "followed you": "з вами",
   "got {0} ({1} chars)": "отримав {0} ({1} chars)",

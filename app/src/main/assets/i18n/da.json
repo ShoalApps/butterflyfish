@@ -362,7 +362,6 @@
   "Your server doesn't support signing in this way": "Din server understøtter ikke signering på denne måde",
   "Your settings, history and sign-ins came across from the Tintloom version. You can uninstall it now; it won't get updates any more.": "Dine indstillinger, historie og signs kom på tværs fra Tintoom-versionen. Du kan afinstallere den nu; den vil ikke få opdateringer mere.",
   "Yours to revisit": "Du er nødt til at besøge igen",
-  "atproto transition:generic": "atproto-overgang: generisk",
   "d MMM yyyy": "d MMM åååå",
   "followed you": "fulgte efter dig",
   "got {0} ({1} chars)": "fik {0} ({1} tegn)",

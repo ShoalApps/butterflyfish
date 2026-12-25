@@ -142,6 +142,12 @@ class Nav(
     val lemmyWrite: (String?) -> Unit = {},
     /** The Feeds screen, on one of its tabs: "rss" or "lemmy". */
     val sources: (String) -> Unit = {},
+    /** Your direct messages. */
+    val messages: () -> Unit = {},
+    /** One conversation, by its id. */
+    val chat: (String) -> Unit = {},
+    /** The conversation with one account, by its did. */
+    val message: (String) -> Unit = {},
     /** Videos to swipe through, full screen. */
     val videos: () -> Unit = {},
 )

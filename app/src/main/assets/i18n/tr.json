@@ -359,7 +359,6 @@
   "Your server doesn't support signing in this way": "Sunucunuz bu şekilde imzalamayı desteklemiyor",
   "Your settings, history and sign-ins came across from the Tintloom version. You can uninstall it now; it won't get updates any more.": "Ayarlarınız, tarih ve işaretleriniz Tintloom versiyonundan geldi. Şimdi kaldıramazsınız; daha fazla güncellemez.",
   "Yours to revisit": "Sizinkileri yeniden gözden geçirmek için",
-  "atproto transition:generic": "Inproto geçiş:generic",
   "d MMM yyyy": "d MMM yyyy",
   "followed you": "Takip ettin seni takip ettin",
   "got {0} ({1} chars)": "{0} ({1} Karlar)",

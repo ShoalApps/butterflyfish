@@ -14,6 +14,7 @@ that take on your wallpaper's colours.
 - Find, preview, pin and reorder feeds; search with suggestions, trending topics and filters
 - Block, mute and report accounts, mute threads, and see followers you know
 - Unread badge, grouped notifications and optional phone notifications, checked on Bluesky and Lemmy directly
+- Bluesky direct messages: chats, requests, reactions, muting and leaving
 - RSS, Atom and JSON feeds: add any website, read articles in a clean reader, star them, get phone notifications from the feeds you choose, and import or export your list (OPML)
 - Lemmy: browse communities on any server without an account, or sign in to post, vote, save, subscribe and reply, with as many accounts as you like. Replies to you show in Notifications, and Search finds communities
 - One Home for all of it, newest first, or one source at a time
@@ -34,7 +35,7 @@ Every push to `main` builds a signed release. Install `CuttleFeed.apk` from the 
 ## Privacy
 
 No servers, analytics or ads. The app talks to Bluesky (and your own PDS when signed in), X (x.com) if you use the X tab, the websites whose feeds you add, the Lemmy server you choose, and, once a day,
-asks GitHub whether there's a newer version. Your sessions, feeds and articles are stored only on your phone. Pictures in posts and articles come straight from wherever they're hosted.
+asks GitHub whether there's a newer version. Your sessions, feeds and articles are stored only on your phone. Direct messages go between the app and Bluesky, through your own server, and aren't kept on the phone. Pictures in posts and articles come straight from wherever they're hosted.
 
 ## Licence
 
