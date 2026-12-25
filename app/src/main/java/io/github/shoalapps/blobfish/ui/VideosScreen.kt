@@ -323,7 +323,7 @@ private fun VideoPage(
             if (!drawn) AsyncImage(video.thumbnail, null, Modifier.fillMaxSize(), contentScale = if (fills) ContentScale.Crop else ContentScale.Fit)
             when {
                 failed -> Text("This video couldn't be played. Tap to try again.", color = Color.White, modifier = Modifier.background(Color.Black.copy(alpha = .6f)).padding(16.dp))
-                paused -> Icon(Icons.Rounded.PlayArrow, null, Modifier.size(88.dp), tint = Color.White.copy(alpha = .8f))
+                paused -> Icon(Icons.Rounded.PlayArrow, "Paused", Modifier.size(88.dp), tint = Color.White.copy(alpha = .8f))
                 waiting -> CircularProgressIndicator(color = Color.White)
             }
             Icon(Icons.Rounded.Favorite, null, Modifier.size(120.dp).graphicsLayer {

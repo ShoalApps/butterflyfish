@@ -343,7 +343,7 @@ def videos():
     see("A post with a video")
     adb("input tap 540 1000")
     time.sleep(1)
-    see("Play", exact=True)
+    see("Paused", exact=True)
     print("ok: a tap pauses", flush=True)
     tap("Back")
     see("Feeds")
