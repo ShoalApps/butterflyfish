@@ -210,8 +210,9 @@ class Handler(BaseHTTPRequestHandler):
         if name == "user/login":
             if body.get("password") != "lemmy-pass":
                 return self.answer({"error": "incorrect_login"}, 401)
-            return self.answer({"jwt": "lemmy-token"})
-        signed_in = self.headers.get("Authorization") == "Bearer lemmy-token"
+            return self.answer({"jwt": "token-of-" + body["username_or_email"]})
+        me = (self.headers.get("Authorization") or "").removeprefix("Bearer token-of-")
+        signed_in = me in ("lemtester", "lemother")
         if name.startswith(("post/like", "comment/like")) and not signed_in:
             return self.answer({"error": "not_logged_in"}, 401)
         if name.startswith("user/") or name.endswith("mark_as_read"):
@@ -221,11 +222,11 @@ class Handler(BaseHTTPRequestHandler):
                 lemmy_read.add(body["comment_reply_id"])
         site = {"site_view": {"site": {"name": "Pretend Lemmy"}}}
         if signed_in:
-            site["my_user"] = {"local_user_view": {"person": {"name": "lemtester"}}}
+            site["my_user"] = {"local_user_view": {"person": {"name": me}}}
         return self.answer({
             "site": site,
             "post/list": {"posts": [lemmy_post()]},
-            "post": {"post_view": {**lemmy_post(), "post": {**lemmy_post()["post"], "name": body["name"]}} if self.command == "POST" else lemmy_post()},
+            "post": {"post_view": {**lemmy_post(), "post": {**lemmy_post()["post"], "name": (body or {}).get("name")}} if self.command == "POST" else lemmy_post()},
             "post/like": {"post_view": lemmy_post(body.get("score", 0))},
             "user/unread_count": {"replies": len(set(lemmy_replies) - lemmy_read), "mentions": 0, "private_messages": 4},
             "user/replies": {"replies": [lemmy_reply(n) for n in sorted(lemmy_replies, reverse=True)]},

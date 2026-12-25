@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
@@ -143,6 +144,33 @@ private fun <T> ChoiceMenu(label: String, choices: List<Pair<T, String>>, select
     }
 }
 
+private val LemmyAccount.label get() = if (signedIn) "$name@$host" else host
+
+/** Uses another of your Lemmy accounts, and clears the last one's notifications, which only made sense there. */
+private fun switchLemmy(context: Context, to: LemmyAccount) {
+    Graph.store.setLemmy(to)
+    io.github.shoalapps.blobfish.Alerts.clearLemmy(context)
+}
+
+/** Switches between your Lemmy accounts. Only there once you have more than one. */
+@Composable
+private fun LemmyAccountMenu(account: LemmyAccount) {
+    val context = LocalContext.current
+    val others by Graph.store.otherLemmy.collectAsState()
+    if (others.isEmpty()) return
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { open = true }) {
+            Icon(Icons.Rounded.Person, "Switch Lemmy account", Modifier.size(18.dp))
+            Text(account.label, localise = false, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text(account.label, localise = false) }, trailingIcon = { Icon(Icons.Rounded.Check, "Selected") }, onClick = { open = false })
+            others.forEach { DropdownMenuItem(text = { Text(it.label, localise = false) }, onClick = { open = false; switchLemmy(context, it) }) }
+        }
+    }
+}
+
 /** Lemmy on Home: what you subscribe to, your server, or everywhere. */
 @Composable
 internal fun LemmyHome(nav: Nav) {
@@ -157,7 +185,10 @@ internal fun LemmyHome(nav: Nav) {
                 FilterChip(selected = listing == key, onClick = { Graph.store.updateSettings { it.copy(lemmyListing = key) } }, label = { Text(label, maxLines = 1) })
             }
         }
-        if (!saved) ChoiceMenu("Sort posts", Lemmy.sorts, settings.lemmySort) { sort -> Graph.store.updateSettings { it.copy(lemmySort = sort) } }
+        Row {
+            if (!saved) ChoiceMenu("Sort posts", Lemmy.sorts, settings.lemmySort) { sort -> Graph.store.updateSettings { it.copy(lemmySort = sort) } }
+            LemmyAccountMenu(account)
+        }
     }
 }
 
@@ -297,6 +328,15 @@ fun LemmyPostScreen(id: Long, nav: Nav, onBack: () -> Unit, from: Long? = null, 
     val context = LocalContext.current
     val me by Graph.store.lemmy.collectAsState()
     val account = me ?: LemmyAccount(Lemmy.DEFAULT_SERVER)
+    // Every server numbers posts its own way, so after a change of server this number is some other post.
+    val server = rememberSaveable { account.server }
+    if (account.server != server) {
+        Column {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+            Message("You opened this post on ${shortHost(server)}. Switch back to it to keep reading.")
+        }
+        return
+    }
     val vm = viewModel(key = "lemmy-post-${account.server}-${account.name}-$id-$from") { LemmyPostVm(account, id, from) }
     // What you're answering: a comment, or the post itself (null inside).
     var replying by remember { mutableStateOf<Pair<Boolean, LemmyComment?>>(false to null) }
@@ -623,11 +663,15 @@ private fun NoticeRow(notice: LemmyNotice, account: LemmyAccount, read: Boolean,
 internal fun LemmyManage(nav: Nav) {
     val scope = rememberCoroutineScope()
     val me by Graph.store.lemmy.collectAsState()
-    var signingIn by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val others by Graph.store.otherLemmy.collectAsState()
+    var signInTo by remember { mutableStateOf<String?>(null) }
     var changing by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var asked by rememberSaveable { mutableStateOf("") }
-    if (changing) ServerPicker(me?.server ?: Lemmy.DEFAULT_SERVER) { changing = false }
+    if (changing) ServerPicker(me?.server ?: Lemmy.DEFAULT_SERVER, onDone = { changing = false }) { server -> if (me?.server != server) switchLemmy(context, LemmyAccount(server)) }
+    if (adding) ServerPicker(me?.server ?: Lemmy.DEFAULT_SERVER, onDone = { adding = false }) { signInTo = it }
     val account = me
     if (account == null) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -637,7 +681,7 @@ internal fun LemmyManage(nav: Nav) {
         }
         return
     }
-    if (signingIn) LemmySignIn(account.server) { signingIn = false }
+    signInTo?.let { LemmySignIn(it) { signInTo = null } }
     LaunchedEffect(query) { if (query.trim() != asked) { kotlinx.coroutines.delay(500); asked = query.trim() } }
     val vm = communitiesVm(account, asked)
     androidx.compose.runtime.key(vm) {
@@ -647,17 +691,28 @@ internal fun LemmyManage(nav: Nav) {
                     Text(if (account.signedIn) "Signed in as ${account.name} on ${account.host}" else "Reading from ${account.host} without an account", style = MaterialTheme.typography.titleMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                         if (account.signedIn) OutlinedButton(onClick = {
-                            Graph.store.setLemmy(LemmyAccount(account.server))
+                            Graph.store.setLemmy(others.firstOrNull() ?: LemmyAccount(account.server), leaving = true)
+                            io.github.shoalapps.blobfish.Alerts.clearLemmy(context)
                             // The server is told too, so the old token stops working; if it can't be reached, it's still gone from here.
                             Graph.scope.launch { runCatching { Graph.lemmy.signOut(account) } }
                         }) { Text("Sign out") }
-                        else Button(onClick = { signingIn = true }) { Text("Sign in") }
+                        else Button(onClick = { signInTo = account.server }) { Text("Sign in") }
                         TextButton(onClick = { changing = true }) { Text("Change server") }
-                        TextButton(onClick = {
-                            Graph.store.setLemmy(null)
+                        // With other accounts to go to, signing out of them comes first.
+                        if (others.isEmpty()) TextButton(onClick = {
+                            Graph.store.setLemmy(null, leaving = true)
                             if (account.signedIn) Graph.scope.launch { runCatching { Graph.lemmy.signOut(account) } }
                         }) { Text("Remove") }
                     }
+                    if (others.isNotEmpty()) Text("Your other accounts", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
+                    others.forEach { other ->
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Switch to this account") { switchLemmy(context, other) }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Person, null, Modifier.size(20.dp))
+                            Text(other.label, localise = false, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp).weight(1f))
+                        }
+                    }
+                    if (others.isNotEmpty()) Text("Replies and notifications come from the account you're using.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (account.signedIn || others.isNotEmpty()) TextButton(onClick = { adding = true }) { Text("Add another account") }
                 }
             }
             item(key = "search") {
@@ -683,7 +738,7 @@ internal fun CommunityRow(c: LemmyCommunity, account: LemmyAccount, subscribe: B
 }
 
 @Composable
-private fun ServerPicker(current: String, onDone: () -> Unit) {
+private fun ServerPicker(current: String, onDone: () -> Unit, onServer: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var address by remember { mutableStateOf(shortHost(current)) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -705,7 +760,7 @@ private fun ServerPicker(current: String, onDone: () -> Unit) {
                         val host = WebAddress.typed(address)?.let { java.net.URI(it) } ?: throw LemmyException(0, null, "That isn't a server address.")
                         val server = "https://" + host.authority
                         Graph.lemmy.check(server)
-                        if (Graph.store.lemmy.value?.server != server) Graph.store.setLemmy(LemmyAccount(server))
+                        onServer(server)
                         onDone()
                     } catch (e: CancellationException) { throw e } catch (e: Exception) { error = friendly(e) } finally { busy = false }
                 }
@@ -717,6 +772,7 @@ private fun ServerPicker(current: String, onDone: () -> Unit) {
 
 @Composable
 private fun LemmySignIn(server: String, onDone: () -> Unit) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -741,7 +797,7 @@ private fun LemmySignIn(server: String, onDone: () -> Unit) {
                 busy = true; error = null
                 scope.launch {
                     try {
-                        Graph.store.setLemmy(Graph.lemmy.signIn(server, name, password, code))
+                        switchLemmy(context, Graph.lemmy.signIn(server, name, password, code))
                         Graph.store.updateSettings { it.copy(lemmyListing = "Subscribed") }
                         onDone()
                     } catch (e: CancellationException) { throw e } catch (e: Exception) {

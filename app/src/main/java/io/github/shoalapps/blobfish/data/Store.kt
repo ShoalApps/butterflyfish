@@ -136,10 +136,20 @@ class Store(context: Context) {
     /** Your Lemmy server, and your account on it if you've signed in. Null until you add Lemmy. */
     val lemmy: StateFlow<LemmyAccount?> = _lemmy
 
-    fun setLemmy(account: LemmyAccount?) {
+    private val _otherLemmy = MutableStateFlow(prefs.getString("lemmy-others", null)?.let { runCatching { json.decodeFromString<List<LemmyAccount>>(it) }.getOrNull() }.orEmpty())
+    /** Your other Lemmy accounts, still signed in, to switch to. */
+    val otherLemmy: StateFlow<List<LemmyAccount>> = _otherLemmy
+
+    /** Uses [account] from now on. The one you were using stays signed in beside it, unless you're [leaving] it. */
+    @Synchronized fun setLemmy(account: LemmyAccount?, leaving: Boolean = false) {
+        val others = LemmyAccount.beside(_lemmy.value.takeIf { !leaving }, _otherLemmy.value, account)
+        _otherLemmy.value = others
         _lemmy.value = account
         LemmyVotes.clear()
-        prefs.edit().apply { if (account == null) remove("lemmy") else putString("lemmy", json.encodeToString(account)) }.apply()
+        prefs.edit().apply {
+            if (account == null) remove("lemmy") else putString("lemmy", json.encodeToString(account))
+            if (others.isEmpty()) remove("lemmy-others") else putString("lemmy-others", json.encodeToString(others))
+        }.apply()
     }
 
     private val _feedGeneration = MutableStateFlow(0)

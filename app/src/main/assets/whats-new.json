@@ -1,5 +1,9 @@
 [
   {
+    "title": "More than one Lemmy account",
+    "body": "Add your other Lemmy accounts under Feeds → Lemmy, then switch between them there or at the top of Lemmy's Home."
+  },
+  {
     "title": "Write Lemmy posts",
     "body": "Signed in to Lemmy, the pencil on Lemmy's Home and on every community starts a post: a title, and a link or some text if you like."
   },

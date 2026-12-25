@@ -81,4 +81,15 @@ class LemmyTest {
         assertEquals(listOf(1L), m.next()); assertEquals(setOf("x"), m.failed.toSet())
         try { MixedFeed(listOf(broken)).next(); fail() } catch (_: java.io.IOException) { }
     }
+
+    @Test fun `other accounts stay signed in when one takes over`() {
+        val a = LemmyAccount("https://a.example", "ada", "1")
+        val b = LemmyAccount("https://b.example", "ada", "2")
+        assertEquals(listOf(a), LemmyAccount.beside(a, emptyList(), b))
+        assertEquals(listOf(b), LemmyAccount.beside(b, listOf(a), a))
+        // Signing in again replaces the old token, and reading without an account isn't worth keeping.
+        assertEquals(emptyList<LemmyAccount>(), LemmyAccount.beside(a, listOf(a), a.copy(name = "Ada", token = "3")))
+        assertEquals(listOf(a), LemmyAccount.beside(LemmyAccount("https://b.example"), listOf(a), b))
+        assertEquals(listOf(b, a), LemmyAccount.beside(b, listOf(a), null))
+    }
 }
