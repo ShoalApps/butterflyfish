@@ -82,7 +82,7 @@ private fun MediaDialog(media: PlayableMedia, originalUrl: String, close: () -> 
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer); player.release() }
     }
-    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding()) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = close) { Text("Close", color = Color.White) }

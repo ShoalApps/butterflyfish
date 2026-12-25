@@ -30,6 +30,12 @@ data class FeedInfo(
     /** A list for blocking or muting people, which has no posts to read. */
     val moderation: Boolean = false,
 ) {
+    /**
+     * Made for each person, going by its own description (Bluesky doesn't say). Signed out, such a
+     * feed has nothing to show.
+     */
+    val personal get() = type == "feed" && description?.let { PERSONAL.containsMatchIn(it) } == true
+
     /** Left out of feeds you're offered, by the same rules as posts. */
     fun hidden(prefs: Moderation.Prefs): Boolean {
         val all = labels + creator?.labels.orEmpty()
@@ -69,6 +75,7 @@ private fun labels(o: JsonObject) = (o["labels"] as? JsonArray).orEmpty()
     .mapNotNull { it.obj }.filter { it["neg"].bool != true }.mapNotNull { it.str("val") }
 
 private const val SUGGESTED = "suggested:"
+private val PERSONAL = Regex("""personali[sz]ed|(based on|from) (your|people you|accounts you|users you)\b|\byour (likes|follows|mutuals|followers|network)\b""", RegexOption.IGNORE_CASE)
 
 /**
  * Feeds to discover, most popular first, or those matching [query]. That endpoint is one Bluesky

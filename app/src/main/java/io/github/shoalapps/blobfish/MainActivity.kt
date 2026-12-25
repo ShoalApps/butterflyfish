@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
@@ -306,7 +307,7 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
                     }
                 },
             ) { pad ->
-                NavHost(navController, startDestination = "home", modifier = Modifier.padding(bottom = pad.calculateBottomPadding())) {
+                NavHost(navController, startDestination = "home", modifier = Modifier.padding(bottom = pad.calculateBottomPadding()).consumeWindowInsets(androidx.compose.foundation.layout.PaddingValues(bottom = pad.calculateBottomPadding()))) {
                     composable("home") { HomeScreen(nav, onSearch = { navController.goTab("search") }, onCompose = { replyTo = null; composing = true }, onDrafts = { navController.navigate("drafts") }, onFeeds = { navController.navigate("feeds") }) }
                     composable("feeds") { io.github.shoalapps.blobfish.ui.FeedsScreen(nav, onBack = { navController.popBackStack() }, onSignIn = { navController.navigate("signin") }) }
                     composable("feeds?open={open}") { e -> io.github.shoalapps.blobfish.ui.FeedsScreen(nav, onBack = { navController.popBackStack() }, onSignIn = { navController.navigate("signin") }, open = e.arguments?.getString("open")) }

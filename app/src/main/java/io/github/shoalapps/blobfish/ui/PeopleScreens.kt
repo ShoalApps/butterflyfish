@@ -213,7 +213,7 @@ internal fun PersonCard(a: Author, following: Boolean, canFollow: Boolean, onFol
                 Text(a.name, localise = false, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 VerifiedBadge(a, 16.dp)
             }
-            Text("@${a.handle}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (a.named) Text("@${a.handle}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (relation != null) {
                 Surface(
                     shape = RoundedCornerShape(8.dp),

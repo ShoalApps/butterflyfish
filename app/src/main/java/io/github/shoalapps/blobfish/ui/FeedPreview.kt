@@ -92,6 +92,10 @@ fun FeedPreviewScreen(uri: String, nav: Nav, onBack: () -> Unit, onSignIn: () ->
                     FeedHeader(info, nav, onSignIn)
                     Message("This is a moderation list, used to mute or block people, so it has no posts to read.")
                 }
+                owner == null && info.personal -> Column {
+                    FeedHeader(info, nav, onSignIn)
+                    Message("This feed is made for each person, so it needs you to sign in.", "Sign in", onSignIn)
+                }
                 else -> {
                     // The address from the details, as the link's may have named its account by handle.
                     val vm = viewModel(key = "feed-preview-$generation-$owner-$appView-${info.uri}") {

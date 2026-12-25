@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -103,7 +104,8 @@ fun ImageViewer(images: List<Image>, start: Int, onDismiss: () -> Unit) {
                         Modifier.fillMaxWidth().padding(4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, "Close", tint = Color.White) }
+                        // Room for the close button, which stays when the rest goes.
+                        androidx.compose.foundation.layout.Spacer(Modifier.width(48.dp))
                         if (images.size > 1) {
                             Text(
                                 "${pager.currentPage + 1} / ${images.size}",
@@ -137,6 +139,10 @@ fun ImageViewer(images: List<Image>, start: Int, onDismiss: () -> Unit) {
                     }
                 }
             }
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.safeDrawingPadding().padding(4.dp).background(Color.Black.copy(alpha = .35f), androidx.compose.foundation.shape.CircleShape),
+            ) { Icon(Icons.Rounded.Close, "Close", tint = Color.White) }
         }
     }
 }
