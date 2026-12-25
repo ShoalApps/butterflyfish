@@ -326,7 +326,7 @@ def videos():
     see("The second video to swipe")
     time.sleep(2)  # a tap while the page still moves only stops it
     def likes():
-        return len([1 for _, p, _ in pretend_servers.seen if p.endswith("createRecord")])
+        return len([1 for _, p, b in pretend_servers.seen if p.endswith("putRecord") and b.get("collection") == "app.bsky.feed.like"])
     before = likes()
     # adb can't promise how far apart two taps land, so try a few gaps. Liking twice does nothing.
     for gap in (.12, .06, .2, .01, .15, .1):
