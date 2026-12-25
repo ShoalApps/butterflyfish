@@ -5,6 +5,7 @@ and read. Nothing leaves the computer it runs on, and there are no real accounts
 import base64
 import hashlib
 import json
+import os
 import ssl
 import threading
 import time
@@ -36,6 +37,16 @@ QUOTE = post(2, "A post with a quote inside", embed={
     "$type": "app.bsky.embed.record#view",
     "record": {"$type": "app.bsky.embed.record#viewRecord", "uri": FIRST["uri"], "cid": "cid1", "author": FRIEND, "value": FIRST["record"], "indexedAt": NOW, "labels": []},
 })
+
+
+# 45 seconds of a test picture and a hum, made with ffmpeg.
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "clip.ts"), "rb") as f:
+    CLIP = f.read()
+PLAYLIST = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:45\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:45.0,\nclip.ts\n#EXT-X-ENDLIST\n"
+
+
+def with_video(base):
+    return post(4, "A post with a video", embed={"$type": "app.bsky.embed.video#view", "cid": "video", "playlist": base + "/clip.m3u8", "aspectRatio": {"width": 16, "height": 9}})
 
 
 def lemmy_post(vote=0):
@@ -81,7 +92,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def answer(self, body, status=200, kind="application/json"):
-        data = body.encode() if isinstance(body, str) else json.dumps(body).encode()
+        data = body if isinstance(body, bytes) else body.encode() if isinstance(body, str) else json.dumps(body).encode()
         self.send_response(status)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(data)))
@@ -123,6 +134,10 @@ class Handler(BaseHTTPRequestHandler):
         seen.append((self.command, path, body))
         if path == "/feed.xml":
             return self.answer(FEED, kind="application/rss+xml")
+        if path == "/clip.m3u8":
+            return self.answer(PLAYLIST, kind="application/vnd.apple.mpegurl")
+        if path == "/clip.ts":
+            return self.answer(CLIP, kind="video/mp2t")
         if path.startswith("/api/v3/"):
             return self.lemmy(path[8:], body)
         if path.startswith("/xrpc/"):
@@ -162,7 +177,7 @@ class Handler(BaseHTTPRequestHandler):
         elif authorization != "Bearer password-token":
             return self.answer({"error": "AuthMissing", "message": "Authentication Required"}, 401)
         return self.answer({
-            "app.bsky.feed.getTimeline": {"feed": [{"post": FIRST}, {"post": QUOTE}]},
+            "app.bsky.feed.getTimeline": {"feed": [{"post": FIRST}, {"post": QUOTE}, {"post": with_video(base)}]},
             "app.bsky.feed.getPostThread": {"thread": {"$type": "app.bsky.feed.defs#threadViewPost", "post": FIRST, "replies": [
                 {"$type": "app.bsky.feed.defs#threadViewPost", "post": post(3, "A reply in the thread"), "replies": []}]}},
             "app.bsky.actor.getPreferences": {"preferences": []},

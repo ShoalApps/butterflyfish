@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Runs the app on an Android emulator the way it's released, with unused code taken out, and fails if
-something that should work doesn't: both ways of signing in, reading, liking, RSS and Lemmy. It talks
+something that should work doesn't: both ways of signing in, reading, liking, video, RSS and Lemmy. It talks
 to ci/pretend_servers.py, so no account is needed and nothing depends on anyone's server being up.
 Usage: python3 ci/smoke.py app-release.apk
 """
@@ -204,6 +204,51 @@ def own_page():
     shot("timeline-oauth")
 
 
+def awake():
+    return "mWakefulness=Awake" in adb("dumpsys power")
+
+
+def video():
+    """Plays a video past the time the screen would turn off, then pauses it and lets the phone sleep."""
+    adb(f"am force-stop {PKG}")
+    launch()
+    see("A post with a video", scroll=True)
+    adb("svc power stayon false")
+    adb("settings put system screen_off_timeout 10000")
+    try:
+        tap("Play video", scroll=True)
+        asked("the video", lambda m, p, b: p == "/clip.ts")
+        time.sleep(20)
+        shot("video")
+        if not awake():
+            fail("the screen went off while a video was playing")
+        print("ok: the screen stays on while it plays", flush=True)
+        # A tap in the middle brings the controls back, and the next lands on Pause.
+        adb("input tap 540 1200")
+        time.sleep(1)
+        adb("input tap 540 1200")
+        see("Play", exact=True)
+        for words in ("Close", "Mute", "Speed and quality", "Turn the screen", "Forward 10 seconds"):
+            see(words, exact=True)
+        shot("video-paused")
+        for _ in range(40):
+            if not awake():
+                break
+            time.sleep(1)
+        else:
+            fail("the screen stayed on with the video paused")
+        print("ok: the screen turns off once it's paused", flush=True)
+    finally:
+        adb("settings put system screen_off_timeout 1800000")
+        adb("svc power stayon true")
+        adb("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
+        time.sleep(2)
+    tap("Play")
+    time.sleep(1)
+    adb("input swipe 540 900 540 1700 200")
+    see("A post with a video")
+
+
 def rss():
     adb(f"am force-stop {PKG}")
     launch()
@@ -267,6 +312,7 @@ def main():
     failures = []
     # The first two start afresh; the rest carry on from there. One that fails doesn't stop the others.
     for name, walk, afresh in (("Bluesky with an app password", app_password, True), ("Bluesky's own sign-in page", own_page, True),
+                               ("Video", video, False),
                                ("RSS", rss, False), ("Lemmy", lemmy, False), ("Everything on one Home", one_home, False)):
         print(f"== {name}", flush=True)
         sh("adb", "logcat", "-b", "crash", "-c")

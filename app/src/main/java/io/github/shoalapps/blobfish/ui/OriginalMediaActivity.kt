@@ -17,7 +17,12 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.shoalapps.blobfish.AppLanguage
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 fun openOriginalMedia(context: Context, url: String) {
     if (Uri.parse(url).host in setOf("x.com", "www.x.com", "twitter.com", "www.twitter.com")) {
@@ -74,6 +79,15 @@ class OriginalMediaActivity : ComponentActivity() {
         root.addView(column, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
         web.loadUrl(url)
+        // The phone stays awake while something plays with its sound on; the page has to be asked.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (true) {
+                    web.evaluateJavascript("[...document.querySelectorAll('video,audio')].some(m=>!m.paused&&!m.ended&&!m.muted)") { root.keepScreenOn = it == "true" }
+                    delay(3_000)
+                }
+            }
+        }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { if (fullscreen != null) exitFullscreen() else if (web.canGoBack()) web.goBack() else finish() }
         })
