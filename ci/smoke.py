@@ -250,6 +250,19 @@ def video():
     time.sleep(1)
     adb("input swipe 540 900 540 1700 200")
     see("A post with a video")
+    tap("Play video")
+    time.sleep(5)
+    adb("input keyevent KEYCODE_HOME")
+    time.sleep(3)
+    if not re.search(r"[wW]indowingMode=pinned", adb("dumpsys activity activities")):
+        fail("the video didn't shrink to a small window")
+    print("ok: a small window after leaving the app", flush=True)
+    launch()
+    shot("small-window")
+    see("A post with a video")
+    if not re.search(r"[wW]indowingMode=pinned", adb("dumpsys activity activities")):
+        fail("the small window went when the app was opened again")
+    print("ok: the small window stays over the app", flush=True)
 
 
 def rss():
