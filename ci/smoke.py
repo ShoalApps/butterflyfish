@@ -344,6 +344,8 @@ def phone_notifications():
     tap("RSS")
     tap("More options for Pretend News")
     tap("Notify me of new articles")
+    # Android asks once; after that the setting below needs no permission.
+    tap("Allow")
     see("Notifications on")
     adb("input keyevent KEYCODE_BACK")
     tap("You")
