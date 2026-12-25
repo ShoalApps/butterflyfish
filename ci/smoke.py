@@ -75,14 +75,21 @@ def see(words, exact=False, seconds=30, scroll=False):
     """Waits for words to be on screen and returns where they are."""
     end = time.time() + seconds
     while time.time() < end:
-        for n in nodes():
+        screen = nodes()
+        # A pull request's build is numbered lower than the latest release, so it offers to update.
+        if any(n[0] == "A new version of CuttleFeed is ready" for n in screen):
+            _, x, y = next(n for n in screen if n[0] == "Dismiss")
+            adb(f"input tap {x} {y}")
+            time.sleep(1.5)
+            continue
+        for n in screen:
             if n[0] == words if exact else words.lower() in n[0].lower():
                 print(f"ok: {words}", flush=True)
                 return n
         if crashed():
             fail(f"the app crashed before '{words}' showed")
         if scroll:
-            adb("input swipe 540 1700 540 900 300")
+            adb("input swipe 540 1300 540 600 300")
         time.sleep(1)
     fail(f"'{words}' never showed")
 
@@ -166,11 +173,11 @@ def app_password():
     choose_server()
     write("Your handle (optional)", "tester")
     tap("Use an app password instead", scroll=True)
-    adb("input swipe 540 1700 540 700 300")
+    adb("input swipe 540 1300 540 500 300")
     write("App password", "wrong")
     tap("Sign in with app password", scroll=True)
     see("Invalid identifier or password", scroll=False)
-    adb("input swipe 540 1700 540 700 300")
+    adb("input swipe 540 1300 540 500 300")
     # The field shows dots now, so its label is what's left to find it by.
     tap("App password", exact=True)
     adb("input keyevent KEYCODE_MOVE_END; input keyevent 67 67 67 67 67; input text app-pass")
