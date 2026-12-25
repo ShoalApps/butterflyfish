@@ -106,6 +106,32 @@ def tap(words, exact=True, **kw):
     time.sleep(1.5)
 
 
+def on_screen(words):
+    return any(words.lower() in n[0].lower() for n in nodes())
+
+
+def until(shows, act, tries=4, seconds=8):
+    """Does it again if nothing came of it: a busy emulator drops touches. Whether it worked is for see() to say."""
+    for _ in range(tries):
+        act()
+        end = time.time() + seconds
+        while time.time() < end:
+            if on_screen(shows):
+                return
+            time.sleep(1)
+
+
+def settle(most=180):
+    """Waits for the phone to finish what it does after starting; it's too busy to notice touches until then."""
+    end = time.time() + most
+    while time.time() < end:
+        load = float((adb("cat /proc/loadavg").split() or ["99"])[0])
+        if load < 4:
+            break
+        time.sleep(5)
+    print(f"(load {load})", flush=True)
+
+
 def write(field, text):
     tap(field)
     adb(f"input text '{text}'")
@@ -147,7 +173,7 @@ def choose_server():
     see("Sign in with Bluesky")
     tap("Hosting provider", exact=False)
     tap("Custom")
-    write("Address", HOST)
+    until(HOST, lambda: write("Address", HOST))
     tap("Save")
     see(HOST)
 
@@ -272,7 +298,7 @@ def notifications_clear():
     pretend_servers.notices_seen.clear()
     launch()
     see("Notifications, 2 unread", exact=True)
-    tap("Notifications, 2 unread")
+    until("followed you", lambda: on_screen("2 unread") and tap("Notifications, 2 unread"))
     see("followed you")
     asked("marked them as read", lambda m, p, b: p.endswith("notification.updateSeen"))
     for _ in range(10):
@@ -296,7 +322,7 @@ def videos():
     see("The first video to swipe")
     time.sleep(4)
     shot("videos")
-    adb("input swipe 540 1700 540 400 500")
+    until("The second video to swipe", lambda: adb("input swipe 540 1700 540 400 500"))
     see("The second video to swipe")
     time.sleep(2)  # a tap while the page still moves only stops it
     def likes():
@@ -511,17 +537,21 @@ def main():
     adb("svc power stayon true")
     # Android's own hint about leaving full screen, shown once on a new phone, would cover the app.
     adb("settings put secure immersive_mode_confirmations confirmed")
+    # Another app that's slow to answer isn't what's being tested, and its message would cover this one.
+    adb("settings put global hide_error_dialogs 1")
+    settle()
     failures = []
     # The first two start afresh; the rest carry on from there. One that fails doesn't stop the others.
     for name, walk, afresh in (("Bluesky with an app password", app_password, True), ("Bluesky's own sign-in page", own_page, True),
                                ("Video", video, False), ("Clearing notifications", notifications_clear, False),
                                ("Swiping through videos", videos, False),
-                                ("RSS", rss, False), ("Lemmy", lemmy, False), ("Everything on one Home", one_home, False),
+                               ("RSS", rss, False), ("Lemmy", lemmy, False), ("Everything on one Home", one_home, False),
                                ("Lemmy in Notifications and Search", lemmy_extras, False),
                                ("Writing on Lemmy", lemmy_write, False),
                                ("Two Lemmy accounts", lemmy_accounts, False),
                                ("Phone notifications", phone_notifications, False)):
         print(f"== {name}", flush=True)
+        settle(60)
         sh("adb", "logcat", "-b", "crash", "-c")
         try:
             if afresh:
