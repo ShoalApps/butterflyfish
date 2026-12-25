@@ -8,6 +8,9 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import io.github.shoalapps.blobfish.data.Chat
+import io.github.shoalapps.blobfish.data.ChatWatch
+import io.github.shoalapps.blobfish.data.Chats
 import io.github.shoalapps.blobfish.data.LemmyAccount
 import io.github.shoalapps.blobfish.data.LemmyNotice
 import io.github.shoalapps.blobfish.data.LemmyWatch
@@ -15,6 +18,7 @@ import io.github.shoalapps.blobfish.data.NotificationGroup
 import io.github.shoalapps.blobfish.data.NotificationRules
 import io.github.shoalapps.blobfish.data.NotificationWatch
 import io.github.shoalapps.blobfish.data.RssArticle
+import io.github.shoalapps.blobfish.data.chats
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -29,10 +33,12 @@ object Alerts {
     private const val CHANNEL = "bluesky-notifications"
     private const val BUNDLE = "bluesky"
     private const val LEMMY_CHANNEL = "lemmy-notifications"
-    /** This and the next also start the tag of each notification, to tell them from Bluesky's. */
+    /** This and the next two also start the tag of each notification, to tell them from Bluesky's. */
     private const val LEMMY_BUNDLE = "lemmy"
     private const val RSS_CHANNEL = "rss-articles"
     private const val RSS_BUNDLE = "rss"
+    private const val CHAT_CHANNEL = "bluesky-messages"
+    private const val CHAT_BUNDLE = "chat"
     private const val MOST_AT_ONCE = 6
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -43,7 +49,7 @@ object Alerts {
 
     fun turnOn(context: Context) {
         // Start from now, whatever happened since it was last on.
-        prefs(context).edit().remove("watch").remove("lemmy-watch").apply()
+        prefs(context).edit().remove("watch").remove("lemmy-watch").remove("chat-watch").apply()
         Graph.store.updateSettings { it.copy(systemNotifications = true) }
         // Afresh, so it runs now: until it has, there's nothing to compare new ones with.
         schedule(context, androidx.work.ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE)
@@ -52,9 +58,10 @@ object Alerts {
     fun turnOff(context: Context) {
         Graph.store.updateSettings { it.copy(systemNotifications = false) }
         if (!rssOn(context)) androidx.work.WorkManager.getInstance(context).cancelUniqueWork(WORK)
-        prefs(context).edit().remove("watch").remove("lemmy-watch").apply()
+        prefs(context).edit().remove("watch").remove("lemmy-watch").remove("chat-watch").apply()
         clear(context)
         clearLemmy(context)
+        clearChats(context)
     }
 
     /** Whether any feed has its bell on, noted here so it's known without reading the feeds from disk. */
@@ -93,16 +100,22 @@ object Alerts {
     /** The same for RSS. */
     fun clearRss(context: Context) = clear(context, RSS_BUNDLE)
 
+    /** The same for direct messages. */
+    fun clearChats(context: Context) = clear(context, CHAT_BUNDLE)
+
+    /** Takes down one chat's, now that you're reading it. */
+    fun clearChat(context: Context, id: String) = NotificationManagerCompat.from(context).cancel("$CHAT_BUNDLE-$id", 1)
+
     /** [bundle]: null for Bluesky, whose tags are addresses. */
     private fun clear(context: Context, bundle: String?) {
         val manager = context.getSystemService(android.app.NotificationManager::class.java)
         // Asking for the list can fail on some phones; then they stay until you swipe them away.
-        runCatching { manager.activeNotifications.filter { n -> listOf(LEMMY_BUNDLE, RSS_BUNDLE).firstOrNull { n.tag?.startsWith("$it-") == true } == bundle }.forEach { manager.cancel(it.tag, it.id) } }
+        runCatching { manager.activeNotifications.filter { n -> listOf(LEMMY_BUNDLE, RSS_BUNDLE, CHAT_BUNDLE).firstOrNull { n.tag?.startsWith("$it-") == true } == bundle }.forEach { manager.cancel(it.tag, it.id) } }
     }
 
     /** Asks each in turn. One that can't be reached doesn't hold up the other. */
     suspend fun check(context: Context) {
-        for (ask in listOf(::checkBluesky, ::checkLemmy, ::checkRss)) {
+        for (ask in listOf(::checkBluesky, ::checkChats, ::checkLemmy, ::checkRss)) {
             try {
                 ask(context)
             } catch (e: CancellationException) {
@@ -196,6 +209,49 @@ object Alerts {
             .setGroup(bundle)
             // One sound for the lot.
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY)
+    }
+
+    private suspend fun checkChats(context: Context) {
+        if (!Graph.store.settings.value.systemNotifications) return
+        val owner = Graph.offline.owner()
+        val session = Graph.store.session.value
+        // Not every sign-in covers messages; the Messages screen says how to put that right.
+        if (owner == null || session == null || !allowed(context) || !Chats.allowed(session)) {
+            prefs(context).edit().remove("chat-watch").apply()
+            if (owner == null) clearChats(context)
+            return
+        }
+        if (!Graph.offline.allowed()) return
+        val before = prefs(context).getString("chat-watch", null)
+            ?.let { runCatching { json.decodeFromString<ChatWatch>(it) }.getOrNull() }
+        val (after, arrived) = ChatWatch.arrived(before, owner, session.did, Graph.atp.chats(requests = false, cursor = null).items)
+        if (Graph.offline.owner() != owner || !Graph.store.settings.value.systemNotifications) return
+        // Noted before showing them, so an interruption can't announce them twice.
+        prefs(context).edit().putString("chat-watch", json.encodeToString(after)).commit()
+        if (arrived.isNotEmpty()) showChats(context, arrived)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun showChats(context: Context, chats: List<Chat>) {
+        val manager = NotificationManagerCompat.from(context)
+        manager.createNotificationChannel(
+            NotificationChannel(CHAT_CHANNEL, AppLanguage.translate("Direct messages"), android.app.NotificationManager.IMPORTANCE_HIGH),
+        )
+        runCatching {
+            chats.take(MOST_AT_ONCE).forEach { chat ->
+                val last = chat.last ?: return@forEach
+                val said = last.text.ifBlank { AppLanguage.translate("Shared a post") }
+                val who = chat.others.firstOrNull { it.did == last.sender }?.name
+                val words = if (chat.group != null && who != null) "$who: $said" else said
+                val notification = builder(context, CHAT_CHANNEL, CHAT_BUNDLE, "blobfish://messages?chat=${Uri.encode(chat.id)}", chat.title)
+                    .setContentText(words).setStyle(NotificationCompat.BigTextStyle().bigText(words))
+                    .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                last.at?.let { notification.setWhen(it.toEpochMilli()).setShowWhen(true) }
+                manager.notify("$CHAT_BUNDLE-${chat.id}", 1, notification.build())
+            }
+            val summary = AppLanguage.translate(if (chats.size == 1) "1 chat with new messages" else "${chats.size} chats with new messages")
+            manager.notify("$CHAT_BUNDLE-summary", 0, builder(context, CHAT_CHANNEL, CHAT_BUNDLE, "blobfish://messages", summary).setGroupSummary(true).build())
+        }
     }
 
     private suspend fun checkBluesky(context: Context) {

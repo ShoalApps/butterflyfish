@@ -1,5 +1,9 @@
 [
   {
+    "title": "Message notifications",
+    "body": "Bluesky messages now show up on your phone too, with the same Notify me on this phone setting. Muted chats and requests stay quiet."
+  },
+  {
     "title": "Direct messages",
     "body": "Read and write Bluesky messages, from the envelope at the top of Notifications or on someone's profile. Answer requests, react, mute or leave a chat. You'll need to sign in once more, so Bluesky can ask whether to allow it."
   },
