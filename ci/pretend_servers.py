@@ -49,6 +49,14 @@ def with_video(base):
     return post(4, "A post with a video", embed={"$type": "app.bsky.embed.video#view", "cid": "video", "playlist": base + "/clip.m3u8", "aspectRatio": {"width": 16, "height": 9}})
 
 
+lemmy_read = set()  # replies the app has marked as read
+
+
+def lemmy_reply():
+    return {**lemmy_post(), "comment_reply": {"id": 31, "comment_id": 71, "read": 31 in lemmy_read}, "creator": {"name": "rae", "actor_id": "https://example.com/u/rae"},
+            "comment": {"id": 71, "path": "0.70.71", "content": "A pretend answer to you", "published": NOW}, "counts": {"score": 1, "child_count": 0}}
+
+
 def lemmy_post(vote=0):
     return {
         "post": {"id": 7, "name": "A pretend Lemmy post", "body": "Some **bold** words", "published": NOW, "ap_id": "https://example.com/post/7"},
@@ -83,6 +91,9 @@ def check_proof(jwt, method, url, token=None):
     assert claims.get("nonce") == "nonce-1", claims
     if token:
         assert claims["ath"] == b64(hashlib.sha256(token.encode()).digest()), claims
+
+
+LEMMY_COMMUNITY = {"community": lemmy_post()["community"], "counts": {"subscribers": 12}, "subscribed": "NotSubscribed"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -198,6 +209,11 @@ class Handler(BaseHTTPRequestHandler):
         signed_in = self.headers.get("Authorization") == "Bearer lemmy-token"
         if name.startswith(("post/like", "comment/like")) and not signed_in:
             return self.answer({"error": "not_logged_in"}, 401)
+        if name.startswith("user/") or name.endswith("mark_as_read"):
+            if not signed_in:
+                return self.answer({"error": "not_logged_in"}, 401)
+            if name == "comment/mark_as_read":
+                lemmy_read.add(body["comment_reply_id"])
         site = {"site_view": {"site": {"name": "Pretend Lemmy"}}}
         if signed_in:
             site["my_user"] = {"local_user_view": {"person": {"name": "lemtester"}}}
@@ -206,8 +222,12 @@ class Handler(BaseHTTPRequestHandler):
             "post/list": {"posts": [lemmy_post()]},
             "post": {"post_view": lemmy_post()},
             "post/like": {"post_view": lemmy_post(body.get("score", 0))},
-            "comment/list": {"comments": [{"comment": {"id": 70, "path": "0.70", "content": "A pretend comment", "published": NOW}, "creator": {"name": "com", "actor_id": "https://example.com/u/com"}, "counts": {"score": 2, "child_count": 0}}]},
-            "community/list": {"communities": [{"community": lemmy_post()["community"], "counts": {"subscribers": 12}, "subscribed": "NotSubscribed"}]},
+            "user/unread_count": {"replies": 0 if 31 in lemmy_read else 1, "mentions": 0, "private_messages": 4},
+            "user/replies": {"replies": [lemmy_reply()]},
+            "user/mention": {"mentions": []},
+            "comment/list": {"comments": [lemmy_reply(), {"comment": {"id": 70, "path": "0.70", "content": "A pretend comment", "published": NOW}, "creator": {"name": "com", "actor_id": "https://example.com/u/com"}, "counts": {"score": 2, "child_count": 0}}]},
+            "community/list": {"communities": [LEMMY_COMMUNITY]},
+            "search": {"communities": [LEMMY_COMMUNITY]},
         }.get(name, {}))
 
 

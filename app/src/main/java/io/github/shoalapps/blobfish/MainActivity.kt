@@ -206,6 +206,7 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
             article = { key -> navController.navigate("article/${Uri.encode(key)}") },
             rssFeed = { url -> navController.navigate("rssfeed/${Uri.encode(url)}") },
             lemmyPost = { id -> navController.navigate("lemmypost/$id") },
+            lemmyComment = { post, from, shown -> navController.navigate("lemmycomment/$post/$from/$shown") },
             lemmyCommunity = { name -> navController.navigate("lemmycommunity/${Uri.encode(name)}") },
             sources = { which -> navController.navigate("feeds?open=$which") },
         )
@@ -263,7 +264,8 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
     val isTab = tabs.any { it.route == route } || route == null
     io.github.shoalapps.blobfish.ui.NotificationBadgeUpdates()
     val session by Graph.store.session.collectAsState()
-    val unreadNotifications = io.github.shoalapps.blobfish.ui.NotificationBadge.count(session?.let { it.did + "|" + it.pds })
+    val lemmy by Graph.store.lemmy.collectAsState()
+    val unreadNotifications = io.github.shoalapps.blobfish.ui.NotificationBadge.count(session?.let { it.did + "|" + it.pds }) + io.github.shoalapps.blobfish.ui.LemmyBadge.count(lemmy)
     fun unread(t: Tab) = if (t.route == "notifications") unreadNotifications else 0
     fun tapTab(t: Tab) {
         if (route != t.route) navController.goTab(t.route)
@@ -320,6 +322,10 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
                     }
                     composable("rssfeed/{url}") { e -> io.github.shoalapps.blobfish.ui.RssFeedScreen(e.arguments?.getString("url").orEmpty(), nav, onBack = { navController.popBackStack() }) }
                     composable("lemmypost/{id}") { e -> io.github.shoalapps.blobfish.ui.LemmyPostScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0, nav, onBack = { navController.popBackStack() }) }
+                    composable("lemmycomment/{id}/{from}/{shown}") { e ->
+                        fun number(key: String) = e.arguments?.getString(key)?.toLongOrNull()
+                        io.github.shoalapps.blobfish.ui.LemmyPostScreen(number("id") ?: 0, nav, onBack = { navController.popBackStack() }, from = number("from"), shown = number("shown"))
+                    }
                     composable("lemmycommunity/{name}") { e -> io.github.shoalapps.blobfish.ui.LemmyCommunityScreen(e.arguments?.getString("name").orEmpty(), nav, onBack = { navController.popBackStack() }) }
                     composable("feed/{uri}") { e -> io.github.shoalapps.blobfish.ui.FeedPreviewScreen(Uri.decode(e.arguments?.getString("uri").orEmpty()), nav, onBack = { navController.popBackStack() }, onSignIn = { navController.navigate("signin") }) }
                     composable("drafts") { io.github.shoalapps.blobfish.ui.DraftsScreen(nav, onBack = { navController.popBackStack() }) }

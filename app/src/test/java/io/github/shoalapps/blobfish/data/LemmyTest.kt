@@ -24,6 +24,15 @@ class LemmyTest {
         assertEquals(null, Lemmy.post(json("{}")))
     }
 
+    @Test fun readsReplies() {
+        val view = """"comment":{"id":9,"path":"0.4.9","content":"Hi"},"creator":{"name":"ada","actor_id":"https://b.org/u/ada"},"post":{"id":5,"name":"Q &amp; A"},"community":{"id":2,"name":"pics","actor_id":"https://c.org/c/pics"},"counts":{"score":2}}"""
+        val reply = Lemmy.notice(json("""{"comment_reply":{"id":3,"comment_id":9,"read":false},$view"""), mention = false)!!
+        assertEquals("reply-3", reply.key); assertEquals(5L, reply.post); assertEquals("Q & A", reply.title); assertEquals(4L, reply.comment.parent); assertFalse(reply.read)
+        val mention = Lemmy.notice(json("""{"person_mention":{"id":3,"read":true},$view"""), mention = true)!!
+        assertEquals("mention-3", mention.key); assertTrue(mention.read)
+        assertEquals(null, Lemmy.notice(json("{$view"), mention = false))
+    }
+
     @Test fun readsOldTimes() {
         assertEquals(Instant.parse("2023-06-01T01:02:03.5Z"), Lemmy.time("2023-06-01T01:02:03.500"))
         assertEquals(null, Lemmy.time("soon"))

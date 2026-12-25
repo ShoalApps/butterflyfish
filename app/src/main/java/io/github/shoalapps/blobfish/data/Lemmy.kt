@@ -61,6 +61,11 @@ data class LemmyComment(
 /** A comment in reading order, with how deep it sits and how many replies under it weren't loaded. */
 data class LemmyBranch(val comment: LemmyComment, val depth: Int, val missing: Int)
 
+/** Someone answered you, or wrote your name. [id] is the notice's own, not the comment's. */
+data class LemmyNotice(val id: Long, val mention: Boolean, val read: Boolean, val comment: LemmyComment, val post: Long, val title: String, val community: LemmyCommunity?) {
+    val key get() = (if (mention) "mention-" else "reply-") + id
+}
+
 class LemmyException(val status: Int, val error: String?, message: String) : IOException(message)
 
 /**
@@ -149,7 +154,22 @@ class Lemmy(private val http: OkHttpClient) {
     suspend fun reply(account: LemmyAccount, post: Long, parent: Long?, text: String): LemmyComment? =
         comment(call(account, "POST", "comment", body = buildJsonObject { put("content", text); put("post_id", post); parent?.let { put("parent_id", it) } }).o("comment_view"))
 
+    /** Answers to you, newest first; or, with [mentions], where someone wrote your name. */
+    suspend fun notices(account: LemmyAccount, mentions: Boolean, page: Int, unreadOnly: Boolean = false): List<LemmyNotice> =
+        call(account, "GET", if (mentions) "user/mention" else "user/replies", mapOf("sort" to "New", "limit" to "$NOTICES", "page" to "$page", "unread_only" to "$unreadOnly"))
+            .a(if (mentions) "mentions" else "replies").mapNotNull { notice(it as? JsonObject, mentions) }
+
+    /** Leaves out private messages, which this app doesn't show. */
+    suspend fun unread(account: LemmyAccount): Int = call(account, "GET", "user/unread_count").let { (it.n("replies") + it.n("mentions")).toInt() }
+
+    /** One at a time: the server's "mark all" would also mark private messages you haven't seen here. */
+    suspend fun markRead(account: LemmyAccount, notice: LemmyNotice) {
+        if (notice.mention) call(account, "POST", "user/mention/mark_as_read", body = buildJsonObject { put("person_mention_id", notice.id); put("read", true) })
+        else call(account, "POST", "comment/mark_as_read", body = buildJsonObject { put("comment_reply_id", notice.id); put("read", true) })
+    }
+
     companion object {
+        const val NOTICES = 20
         const val DEFAULT_SERVER = "https://lemmy.world"
         val sorts = listOf("Active" to "Active", "Hot" to "Hot", "New" to "New", "TopDay" to "Top today", "TopWeek" to "Top this week", "TopMonth" to "Top this month", "TopAll" to "Top of all time")
         val commentSorts = listOf("Hot" to "Hot", "Top" to "Top", "New" to "New", "Old" to "Old")
@@ -219,6 +239,12 @@ class Lemmy(private val http: OkHttpClient) {
                 c.n("id"), c.s("path").orEmpty().split('.').mapNotNull { it.toLongOrNull() }, c.s("content").orEmpty(), time(c.s("published")), person(view.o("creator")),
                 counts.n("score").toInt(), view.n("my_vote").toInt(), counts.n("child_count").toInt(), c.b("deleted") || c.b("removed"), c.s("ap_id").orEmpty(), c.b("distinguished"),
             )
+        }
+
+        internal fun notice(view: JsonObject?, mention: Boolean): LemmyNotice? {
+            val n = view.o(if (mention) "person_mention" else "comment_reply") ?: return null
+            val post = view.o("post") ?: return null
+            return LemmyNotice(n.n("id"), mention, n.b("read"), comment(view) ?: return null, post.n("id"), HtmlReading.entities(post.s("name").orEmpty()), community(view))
         }
 
         /**

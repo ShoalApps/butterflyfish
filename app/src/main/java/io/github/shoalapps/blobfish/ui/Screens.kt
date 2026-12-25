@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwitchAccount
 import androidx.compose.material.icons.rounded.Bookmarks
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -459,7 +460,7 @@ class SearchVm : ViewModel() {
     private var filterParameters: Map<String, String> = emptyMap()
     private var suggestJob: kotlinx.coroutines.Job? = null
     private var openedWith: String? = null
-    private var submittedQuery = ""
+    var submittedQuery by mutableStateOf(""); private set
     private var peopleJob: kotlinx.coroutines.Job? = null
     private var postsJob: kotlinx.coroutines.Job? = null
 
@@ -612,10 +613,14 @@ fun SearchScreen(nav: Nav, onBack: () -> Unit, initial: String? = null, vm: Sear
     val postListState = rememberLazyListState()
     val peopleListState = rememberLazyListState()
     val online by Graph.offline.online.collectAsState()
-    var tab by remember { mutableStateOf(0) }
+    val lemmy by Graph.store.lemmy.collectAsState()
+    // Without a Bluesky account posts can't be searched, so with Lemmy its communities come first.
+    var tab by remember { mutableStateOf(if (!signedIn && lemmy != null) 2 else 0) }
+    if (tab == 2 && lemmy == null) tab = 0
     val listState = if (tab == 0) postListState else peopleListState
     OnTabReselected("search") {
-        if (!listState.glideToTop() && vm.searched) {
+        // The list of communities does this for itself.
+        if (tab != 2 && !listState.glideToTop() && vm.searched) {
             if (tab == 0) vm.refreshPosts() else vm.refreshPeople()
         }
     }
@@ -648,7 +653,7 @@ fun SearchScreen(nav: Nav, onBack: () -> Unit, initial: String? = null, vm: Sear
                         OutlinedTextField(
                             value = vm.query,
                             onValueChange = vm::type,
-                            placeholder = { Text("Search Bluesky") },
+                            placeholder = { Text(if (lemmy == null) "Search Bluesky" else "Search Bluesky and Lemmy") },
                             trailingIcon = { if (vm.query.isNotEmpty()) IconButton(onClick = { vm.type("") }) { Icon(Icons.Rounded.Close, "Clear search") } },
                             singleLine = true,
                             shape = RoundedCornerShape(28.dp),
@@ -661,6 +666,7 @@ fun SearchScreen(nav: Nav, onBack: () -> Unit, initial: String? = null, vm: Sear
                 if (vm.searched && !vm.typing) PrimaryTabRow(selectedTabIndex = tab) {
                     Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Posts") })
                     Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("People") })
+                    if (lemmy != null) Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Communities") })
                 }
             }
         },
@@ -671,6 +677,11 @@ fun SearchScreen(nav: Nav, onBack: () -> Unit, initial: String? = null, vm: Sear
         }
         if (vm.typing) {
             SearchSuggestions(vm.query, vm.suggestions, nav, Modifier.padding(top = pad.calculateTopPadding())) { submit(vm.query) }
+            return@Scaffold
+        }
+        val account = lemmy
+        if (tab == 2 && account != null) {
+            if (vm.searched) LemmyCommunityResults(vm.submittedQuery, account, nav, Modifier.padding(top = pad.calculateTopPadding()))
             return@Scaffold
         }
         LazyColumn(Modifier.fillMaxSize().padding(top = pad.calculateTopPadding()).wrapContentWidth().widthIn(max = 680.dp), state = listState, contentPadding = PaddingValues(bottom = 96.dp)) {
@@ -733,10 +744,19 @@ fun NotificationsScreen(nav: Nav, onSignIn: () -> Unit) {
     val session by Graph.store.session.collectAsState()
     val owner = session?.let { it.did + "|" + it.pds }
     var filter by remember(owner) { mutableStateOf(NotificationFilter.All) }
+    // Lemmy's replies are here too once you've signed in there.
+    val lemmy = Graph.store.lemmy.collectAsState().value?.takeIf { it.signedIn }
+    var choseLemmy by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(owner == null) }
+    val onLemmy = lemmy != null && choseLemmy
     Scaffold(contentWindowInsets = WindowInsets(0), topBar = {
         Column {
             TopAppBar(title = { Text("Notifications") })
-            if (owner != null) androidx.compose.material3.PrimaryScrollableTabRow(
+            if (lemmy != null) Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                fun label(name: String, unread: Int) = if (unread > 0) "$name · $unread" else name
+                FilterChip(selected = !onLemmy, onClick = { choseLemmy = false }, label = { Text(label("Bluesky", NotificationBadge.count(owner)), localise = false) })
+                FilterChip(selected = onLemmy, onClick = { choseLemmy = true }, label = { Text(label("Lemmy", LemmyBadge.count(lemmy)), localise = false) })
+            }
+            if (owner != null && !onLemmy) androidx.compose.material3.PrimaryScrollableTabRow(
                 selectedTabIndex = filter.ordinal, edgePadding = 12.dp,
             ) {
                 NotificationFilter.entries.forEach { option ->
@@ -746,7 +766,9 @@ fun NotificationsScreen(nav: Nav, onSignIn: () -> Unit) {
         }
     }) { pad ->
         Box(Modifier.padding(top = pad.calculateTopPadding())) {
-            if (owner == null) {
+            if (lemmy != null && onLemmy) {
+                LemmyNotices(lemmy, nav)
+            } else if (owner == null) {
                 Message("Sign in to see who's liked, reposted and replied to you.", "Sign in", onSignIn)
             } else {
                 val selected = filter

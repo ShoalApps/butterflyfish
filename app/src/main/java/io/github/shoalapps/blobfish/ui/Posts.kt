@@ -134,6 +134,8 @@ class Nav(
     /** Everything from one RSS feed, by its address. */
     val rssFeed: (String) -> Unit = {},
     val lemmyPost: (Long) -> Unit = {},
+    /** Part of a Lemmy post's comments: the post, the comment to start from, and the one to point out. */
+    val lemmyComment: (Long, Long, Long) -> Unit = { _, _, _ -> },
     /** A Lemmy community, as name@server. */
     val lemmyCommunity: (String) -> Unit = {},
     /** The Feeds screen, on one of its tabs: "rss" or "lemmy". */

@@ -11,6 +11,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.shoalapps.blobfish.Graph
 import io.github.shoalapps.blobfish.data.unreadNotifications
+import io.github.shoalapps.blobfish.data.LemmyAccount
+import io.github.shoalapps.blobfish.data.LemmyNotice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import java.time.Instant
@@ -51,6 +53,41 @@ object NotificationBadge {
     }
 }
 
+/** The same for Lemmy: replies and mentions, for whoever is signed in there. Used on the main thread. */
+object LemmyBadge {
+    private var unread by mutableStateOf<Pair<LemmyAccount, Int>?>(null)
+    private var read by mutableStateOf<Set<String>>(emptySet())
+    /** Marking as read overtakes a count that was asked for before it. */
+    private var latest = 0
+
+    fun count(account: LemmyAccount?): Int = unread?.takeIf { it.first == account }?.second ?: 0
+    fun isRead(account: LemmyAccount, notice: LemmyNotice) = notice.read || key(account, notice) in read
+
+    suspend fun refresh(account: LemmyAccount) {
+        val request = ++latest
+        val count = try {
+            Graph.lemmy.unread(account)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return // Keep the last number; the next check may work.
+        }
+        if (request == latest && Graph.store.lemmy.value == account) unread = account to count
+    }
+
+    /** Tells the server, and shows it as read once the server agrees. */
+    suspend fun markRead(account: LemmyAccount, notice: LemmyNotice) {
+        if (isRead(account, notice)) return
+        Graph.lemmy.markRead(account, notice)
+        if (isRead(account, notice)) return
+        latest++
+        read = read + key(account, notice)
+        unread = unread?.let { (who, n) -> who to if (who == account) maxOf(0, n - 1) else n }
+    }
+
+    private fun key(account: LemmyAccount, notice: LemmyNotice) = "${account.server}|${account.name}|${notice.key}"
+}
+
 /** Keeps the badge up to date while the app is in front: on opening it, then once a minute. */
 @Composable
 internal fun NotificationBadgeUpdates() {
@@ -63,6 +100,17 @@ internal fun NotificationBadgeUpdates() {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 NotificationBadge.refresh(owner)
+                delay(60_000)
+            }
+        }
+    }
+    val lemmy by Graph.store.lemmy.collectAsState()
+    LaunchedEffect(lifecycle, lemmy, online) {
+        val account = lemmy?.takeIf { it.signedIn } ?: return@LaunchedEffect
+        if (!online) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                LemmyBadge.refresh(account)
                 delay(60_000)
             }
         }
