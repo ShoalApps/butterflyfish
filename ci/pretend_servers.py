@@ -50,11 +50,12 @@ def with_video(base):
 
 
 lemmy_read = set()  # replies the app has marked as read
+lemmy_replies = {31: "A pretend answer to you"}  # the test adds another later
 
 
-def lemmy_reply():
-    return {**lemmy_post(), "comment_reply": {"id": 31, "comment_id": 71, "read": 31 in lemmy_read}, "creator": {"name": "rae", "actor_id": "https://example.com/u/rae"},
-            "comment": {"id": 71, "path": "0.70.71", "content": "A pretend answer to you", "published": NOW}, "counts": {"score": 1, "child_count": 0}}
+def lemmy_reply(n):
+    return {**lemmy_post(), "comment_reply": {"id": n, "comment_id": n + 40, "read": n in lemmy_read}, "creator": {"name": "rae", "actor_id": "https://example.com/u/rae"},
+            "comment": {"id": n + 40, "path": f"0.70.{n + 40}", "content": lemmy_replies[n], "published": NOW}, "counts": {"score": 1, "child_count": 0}}
 
 
 def lemmy_post(vote=0):
@@ -222,10 +223,10 @@ class Handler(BaseHTTPRequestHandler):
             "post/list": {"posts": [lemmy_post()]},
             "post": {"post_view": lemmy_post()},
             "post/like": {"post_view": lemmy_post(body.get("score", 0))},
-            "user/unread_count": {"replies": 0 if 31 in lemmy_read else 1, "mentions": 0, "private_messages": 4},
-            "user/replies": {"replies": [lemmy_reply()]},
+            "user/unread_count": {"replies": len(set(lemmy_replies) - lemmy_read), "mentions": 0, "private_messages": 4},
+            "user/replies": {"replies": [lemmy_reply(n) for n in sorted(lemmy_replies, reverse=True)]},
             "user/mention": {"mentions": []},
-            "comment/list": {"comments": [lemmy_reply(), {"comment": {"id": 70, "path": "0.70", "content": "A pretend comment", "published": NOW}, "creator": {"name": "com", "actor_id": "https://example.com/u/com"}, "counts": {"score": 2, "child_count": 0}}]},
+            "comment/list": {"comments": [*map(lemmy_reply, lemmy_replies), {"comment": {"id": 70, "path": "0.70", "content": "A pretend comment", "published": NOW}, "creator": {"name": "com", "actor_id": "https://example.com/u/com"}, "counts": {"score": 2, "child_count": 0}}]},
             "community/list": {"communities": [LEMMY_COMMUNITY]},
             "search": {"communities": [LEMMY_COMMUNITY]},
             "community": {"community_view": LEMMY_COMMUNITY},

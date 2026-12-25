@@ -33,6 +33,18 @@ class LemmyTest {
         assertEquals(null, Lemmy.notice(json("{$view"), mention = false))
     }
 
+    @Test fun announcesOnlyNewReplies() {
+        fun n(id: Long, mention: Boolean = false, read: Boolean = false) = LemmyNotice(id, mention, read, c(id, "0.$id"), 1, "t", null)
+        val (first, none) = LemmyWatch.arrived(null, "me", listOf(n(3), n(9, mention = true)))
+        assertEquals(LemmyWatch("me", 3, 9), first); assertTrue(none.isEmpty())
+        // Replies and mentions are numbered separately, and what's already read stays quiet.
+        val (next, new) = LemmyWatch.arrived(first, "me", listOf(n(5), n(4, read = true), n(3), n(9, mention = true)))
+        assertEquals(LemmyWatch("me", 5, 9), next); assertEquals(listOf(5L), new.map { it.id })
+        // Nothing listed doesn't mean starting again; another account does.
+        assertEquals(next, LemmyWatch.arrived(next, "me", emptyList()).first)
+        assertEquals(LemmyWatch("you", 6, 0) to emptyList<LemmyNotice>(), LemmyWatch.arrived(next, "you", listOf(n(6))))
+    }
+
     @Test fun readsOldTimes() {
         assertEquals(Instant.parse("2023-06-01T01:02:03.5Z"), Lemmy.time("2023-06-01T01:02:03.500"))
         assertEquals(null, Lemmy.time("soon"))

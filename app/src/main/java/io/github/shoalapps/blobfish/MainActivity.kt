@@ -230,6 +230,19 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
                     if (Graph.store.settings.value.service == "x") Graph.store.updateSettings { it.copy(service = "bluesky") }
                     pendingRoute = link.host
                 }
+                // From a phone notification about Lemmy: all of them, or blobfish://lemmy/post/from/shown?reply=its number.
+                "lemmy" -> {
+                    if (Graph.store.settings.value.service == "x") Graph.store.updateSettings { it.copy(service = "bluesky") }
+                    val parts = link.pathSegments.mapNotNull { it.toLongOrNull() }
+                    if (parts.size != 3) { io.github.shoalapps.blobfish.ui.LemmyBadge.opening = true; pendingRoute = "notifications" }
+                    else {
+                        pendingRoute = "lemmycomment/" + parts.joinToString("/")
+                        val mention = link.getQueryParameter("mention")?.toLongOrNull()
+                        val id = mention ?: link.getQueryParameter("reply")?.toLongOrNull()
+                        val account = Graph.store.lemmy.value
+                        if (id != null && account?.signedIn == true) io.github.shoalapps.blobfish.ui.readLemmyNotice(account, id, mention != null)
+                    }
+                }
                 // From Shoal's Accounts screen.
                 "signin" -> { Graph.store.updateSettings { it.copy(service = "bluesky") }; pendingRoute = "signin" }
                 "x" -> Graph.store.updateSettings { it.copy(showX = true, service = "x") }

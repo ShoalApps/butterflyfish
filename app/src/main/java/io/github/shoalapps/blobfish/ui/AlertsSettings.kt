@@ -30,6 +30,7 @@ import io.github.shoalapps.common.ui.LocalisedText as Text
 internal fun SystemNotificationsToggle(shapes: ListItemShapes) {
     val context = LocalContext.current
     val settings by Graph.store.settings.collectAsState()
+    val lemmy by Graph.store.lemmy.collectAsState()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var allowed by remember { mutableStateOf(Alerts.allowed(context)) }
     var blocked by remember { mutableStateOf(false) }
@@ -44,7 +45,8 @@ internal fun SystemNotificationsToggle(shapes: ListItemShapes) {
     // Shown as off while Android blocks them, so turning it on is also how to put that right.
     Toggle(
         "Notify me on this phone",
-        "Checks for new notifications about every 15 minutes, on Bluesky directly, with no Google push. Only for the account in use.",
+        if (lemmy?.signedIn == true) "Checks Bluesky and Lemmy directly about every 15 minutes, with no Google push. Only for the accounts in use."
+        else "Checks for new notifications about every 15 minutes, on Bluesky directly, with no Google push. Only for the account in use.",
         settings.systemNotifications && allowed, shapes,
     ) { on ->
         when {

@@ -336,6 +336,45 @@ def lemmy_extras():
     see("12 subscribers")
 
 
+def phone_notifications():
+    """A Lemmy reply that comes in while the app is closed. Last, as it moves the phone's clock."""
+    adb(f"am force-stop {PKG}")
+    launch()
+    tap("You")
+    tap("Settings")
+    pretend_servers.seen.clear()
+    tap("Notify me on this phone", scroll=True)
+    asked("noted where Lemmy stands", lambda m, p, b: p.endswith("user/mention"), seconds=60)
+    time.sleep(3)
+    # Closed as Android would: a forced stop would call off the checks too.
+    adb("input keyevent KEYCODE_HOME")
+    time.sleep(2)
+    adb(f"am kill {PKG}")
+    pretend_servers.lemmy_replies[32] = "Another pretend answer"
+    adb("settings put global auto_time 0")
+    adb("date @$(($(date +%s) + 1200))")
+    jobs = re.findall(r"JOB #\w+/(\d+): \S+ " + re.escape(PKG) + r"/androidx\.work", adb("dumpsys jobscheduler"))
+    print("checks waiting:", jobs, flush=True)
+    for job in set(jobs):
+        print(adb(f"cmd jobscheduler run -f {PKG} {job}").strip())
+    for _ in range(30):
+        if "Another pretend answer" in adb("dumpsys notification --noredact"):
+            break
+        time.sleep(2)
+    else:
+        fail("no phone notification for a new Lemmy reply")
+    if "A pretend answer to you" in adb("dumpsys notification --noredact"):
+        fail("an old Lemmy reply was announced")
+    print("ok: a phone notification for the new reply only", flush=True)
+    adb("cmd statusbar expand-notifications")
+    time.sleep(2)
+    shot("phone-notification")
+    tap("rae@example.com replied to you", exact=False)
+    see("One conversation")
+    see("Another pretend answer")
+    asked("marked it as read", lambda m, p, b: p.endswith("comment/mark_as_read") and b.get("comment_reply_id") == 32)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     trust_this_computer()
@@ -348,7 +387,8 @@ def main():
     for name, walk, afresh in (("Bluesky with an app password", app_password, True), ("Bluesky's own sign-in page", own_page, True),
                                ("Video", video, False),
                                ("RSS", rss, False), ("Lemmy", lemmy, False), ("Everything on one Home", one_home, False),
-                               ("Lemmy in Notifications and Search", lemmy_extras, False)):
+                               ("Lemmy in Notifications and Search", lemmy_extras, False),
+                               ("Phone notifications", phone_notifications, False)):
         print(f"== {name}", flush=True)
         sh("adb", "logcat", "-b", "crash", "-c")
         try:

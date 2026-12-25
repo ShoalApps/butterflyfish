@@ -531,7 +531,11 @@ internal fun LemmyNotices(account: LemmyAccount, nav: Nav) {
         }
     }
     val unread = LemmyBadge.count(account)
-    LaunchedEffect(account) { LemmyBadge.refresh(account) }
+    LaunchedEffect(account) {
+        // You're looking at them now, so they needn't wait in the notification shade.
+        io.github.shoalapps.blobfish.Alerts.clearLemmy(context)
+        LemmyBadge.refresh(account)
+    }
     androidx.compose.runtime.key(vm) {
         val state = rememberLazyListState()
         LaunchedEffect(vm, unread) {
@@ -566,14 +570,18 @@ internal fun LemmyNotices(account: LemmyAccount, nav: Nav) {
             }
         }) { notice ->
             NoticeRow(notice, account, LemmyBadge.isRead(account, notice)) {
-                // Opening one reads it. If that can't be saved, it simply stays unread.
-                Graph.scope.launch(Dispatchers.Main) {
-                    try { LemmyBadge.markRead(account, notice) } catch (e: CancellationException) { throw e } catch (_: Exception) { }
-                }
+                readLemmyNotice(account, notice.id, notice.mention)
                 // From your own comment when they answered one, so you can see what they're answering.
                 nav.lemmyComment(notice.post, notice.comment.parent ?: notice.comment.id, notice.comment.id)
             }
         }
+    }
+}
+
+/** Opening one reads it. If that can't be saved, it simply stays unread. */
+internal fun readLemmyNotice(account: LemmyAccount, id: Long, mention: Boolean) {
+    Graph.scope.launch(Dispatchers.Main) {
+        try { LemmyBadge.markRead(account, id, mention) } catch (e: CancellationException) { throw e } catch (_: Exception) { }
     }
 }
 

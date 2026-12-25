@@ -63,7 +63,26 @@ data class LemmyBranch(val comment: LemmyComment, val depth: Int, val missing: I
 
 /** Someone answered you, or wrote your name. [id] is the notice's own, not the comment's. */
 data class LemmyNotice(val id: Long, val mention: Boolean, val read: Boolean, val comment: LemmyComment, val post: Long, val title: String, val community: LemmyCommunity?) {
-    val key get() = (if (mention) "mention-" else "reply-") + id
+    val key get() = key(id, mention)
+    companion object { fun key(id: Long, mention: Boolean) = (if (mention) "mention-" else "reply-") + id }
+}
+
+/** Where the background check got to on Lemmy: the newest reply and mention looked at, by number. */
+@Serializable
+data class LemmyWatch(val owner: String, val reply: Long = 0, val mention: Long = 0) {
+    companion object {
+        /**
+         * What has arrived since the last check, newest first, and where to start next time. The first
+         * check for an account only notes where things stand, so old replies aren't announced.
+         */
+        fun arrived(before: LemmyWatch?, owner: String, notices: List<LemmyNotice>): Pair<LemmyWatch, List<LemmyNotice>> {
+            val from = before?.takeIf { it.owner == owner }
+            fun newest(mention: Boolean, last: Long?) = maxOf(last ?: 0, notices.filter { it.mention == mention }.maxOfOrNull { it.id } ?: 0)
+            val after = LemmyWatch(owner, newest(false, from?.reply), newest(true, from?.mention))
+            if (from == null) return after to emptyList()
+            return after to notices.filter { !it.read && !it.comment.gone && it.id > if (it.mention) from.mention else from.reply }.sortedByDescending { it.comment.at }
+        }
+    }
 }
 
 class LemmyException(val status: Int, val error: String?, message: String) : IOException(message)
@@ -163,9 +182,9 @@ class Lemmy(private val http: OkHttpClient) {
     suspend fun unread(account: LemmyAccount): Int = call(account, "GET", "user/unread_count").let { (it.n("replies") + it.n("mentions")).toInt() }
 
     /** One at a time: the server's "mark all" would also mark private messages you haven't seen here. */
-    suspend fun markRead(account: LemmyAccount, notice: LemmyNotice) {
-        if (notice.mention) call(account, "POST", "user/mention/mark_as_read", body = buildJsonObject { put("person_mention_id", notice.id); put("read", true) })
-        else call(account, "POST", "comment/mark_as_read", body = buildJsonObject { put("comment_reply_id", notice.id); put("read", true) })
+    suspend fun markRead(account: LemmyAccount, id: Long, mention: Boolean) {
+        if (mention) call(account, "POST", "user/mention/mark_as_read", body = buildJsonObject { put("person_mention_id", id); put("read", true) })
+        else call(account, "POST", "comment/mark_as_read", body = buildJsonObject { put("comment_reply_id", id); put("read", true) })
     }
 
     companion object {
