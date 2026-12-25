@@ -267,6 +267,28 @@ def video():
     print("ok: the small window stays over the app", flush=True)
 
 
+def notifications_clear():
+    adb(f"am force-stop {PKG}")
+    pretend_servers.notices_seen.clear()
+    launch()
+    see("Notifications, 2 unread", exact=True)
+    tap("Notifications, 2 unread")
+    see("followed you")
+    asked("marked them as read", lambda m, p, b: p.endswith("notification.updateSeen"))
+    for _ in range(10):
+        if not any("unread" in n[0] for n in nodes()):
+            break
+        time.sleep(1)
+    else:
+        fail("the unread number stayed after opening Notifications")
+    print("ok: the unread number is gone", flush=True)
+    shot("notifications-read")
+    time.sleep(65)
+    if any("unread" in n[0] for n in nodes()):
+        fail("the unread number came back")
+    print("ok: and it stays gone", flush=True)
+
+
 def rss():
     adb(f"am force-stop {PKG}")
     launch()
@@ -458,7 +480,7 @@ def main():
     failures = []
     # The first two start afresh; the rest carry on from there. One that fails doesn't stop the others.
     for name, walk, afresh in (("Bluesky with an app password", app_password, True), ("Bluesky's own sign-in page", own_page, True),
-                               ("Video", video, False),
+                               ("Video", video, False), ("Clearing notifications", notifications_clear, False),
                                ("RSS", rss, False), ("Lemmy", lemmy, False), ("Everything on one Home", one_home, False),
                                ("Lemmy in Notifications and Search", lemmy_extras, False),
                                ("Writing on Lemmy", lemmy_write, False),

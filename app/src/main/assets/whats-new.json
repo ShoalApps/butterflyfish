@@ -1,5 +1,9 @@
 [
   {
+    "title": "The unread number clears",
+    "body": "Opening Notifications now marks your Bluesky ones as read, so the red number goes. Before, it could get stuck on ones Bluesky counts but doesn't list."
+  },
+  {
     "title": "More than one Lemmy account",
     "body": "Add your other Lemmy accounts under Feeds → Lemmy, then switch between them there or at the top of Lemmy's Home."
   },
