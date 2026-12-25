@@ -18,7 +18,9 @@ PKG = "io.github.shoalapps.blobfish"
 HOST = "10.0.2.2:8443"  # this computer, as the emulator sees it
 OUT = "shots"
 CERTS = "/system/etc/security/cacerts"
-POPUPS = [("Let's dive in", None), ("No thanks", None), ("Dismiss", "A new version of CuttleFeed is ready")]
+POPUPS = [("Let's dive in", None), ("No thanks", None), ("Dismiss", "A new version of CuttleFeed is ready"),
+          # Android's own parts being slow to start on a busy computer. The app itself hanging still fails.
+          ("Wait", "Pixel Launcher isn't responding"), ("Wait", "System UI isn't responding")]
 shots = 0
 
 
