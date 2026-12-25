@@ -225,7 +225,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.answer({
             "site": site,
             "post/list": {"posts": [lemmy_post()]},
-            "post": {"post_view": lemmy_post()},
+            "post": {"post_view": {**lemmy_post(), "post": {**lemmy_post()["post"], "name": body["name"]}} if self.command == "POST" else lemmy_post()},
             "post/like": {"post_view": lemmy_post(body.get("score", 0))},
             "user/unread_count": {"replies": len(set(lemmy_replies) - lemmy_read), "mentions": 0, "private_messages": 4},
             "user/replies": {"replies": [lemmy_reply(n) for n in sorted(lemmy_replies, reverse=True)]},

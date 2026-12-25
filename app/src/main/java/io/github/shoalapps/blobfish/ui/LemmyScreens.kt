@@ -5,6 +5,7 @@ package io.github.shoalapps.blobfish.ui
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PushPin
@@ -146,14 +149,15 @@ internal fun LemmyHome(nav: Nav) {
     val settings by Graph.store.settings.collectAsState()
     val me by Graph.store.lemmy.collectAsState()
     val account = me ?: return
-    val listing = settings.lemmyListing.takeIf { it != "Subscribed" || account.signedIn } ?: "All"
-    LemmyPosts(nav, account, listing, settings.lemmySort, community = null, tab = "home") {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            listOfNotNull(("Subscribed" to "Subscribed").takeIf { account.signedIn }, "Local" to "This server", "All" to "Everywhere").forEach { (key, label) ->
+    val listing = settings.lemmyListing.takeIf { it !in setOf("Subscribed", "Saved") || account.signedIn } ?: "All"
+    val saved = listing == "Saved"
+    LemmyPosts(nav, account, if (saved) "All" else listing, if (saved) "New" else settings.lemmySort, community = null, tab = "home", saved = saved) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            listOfNotNull(("Subscribed" to "Subscribed").takeIf { account.signedIn }, "Local" to "This server", "All" to "Everywhere", ("Saved" to "Saved").takeIf { account.signedIn }).forEach { (key, label) ->
                 FilterChip(selected = listing == key, onClick = { Graph.store.updateSettings { it.copy(lemmyListing = key) } }, label = { Text(label, maxLines = 1) })
             }
         }
-        ChoiceMenu("Sort posts", Lemmy.sorts, settings.lemmySort) { sort -> Graph.store.updateSettings { it.copy(lemmySort = sort) } }
+        if (!saved) ChoiceMenu("Sort posts", Lemmy.sorts, settings.lemmySort) { sort -> Graph.store.updateSettings { it.copy(lemmySort = sort) } }
     }
 }
 
@@ -163,7 +167,7 @@ private fun LemmyPosts(nav: Nav, account: LemmyAccount, listing: String, sort: S
         PagedVm<LemmyPost> { cursor -> Graph.lemmy.posts(account, listing, sort, community, saved, cursor) }
     }
     androidx.compose.runtime.key(vm) {
-        PagedList(vm, header = { item { header() } }, empty = if (listing == "Subscribed" && community == null) "Subscribe to some communities to fill this list" else "Nothing here yet", tab = tab) { LemmyRow(it, nav) }
+        PagedList(vm, header = { item { header() } }, empty = if (saved) "Posts you save on Lemmy show here" else if (listing == "Subscribed" && community == null) "Subscribe to some communities to fill this list" else "Nothing here yet", tab = tab) { LemmyRow(it, nav) }
     }
 }
 
@@ -464,6 +468,10 @@ fun LemmyCommunityScreen(name: String, nav: Nav, onBack: () -> Unit) {
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
             )
         },
+        floatingActionButton = {
+            val c = community
+            if (account.signedIn && c != null) androidx.compose.material3.FloatingActionButton(onClick = { nav.lemmyWrite(c.address) }) { Icon(Icons.Rounded.Edit, "New post") }
+        },
     ) { pad ->
         Box(Modifier.padding(top = pad.calculateTopPadding())) {
             LemmyPosts(nav, account, "All", sort, community = asked) {
@@ -490,7 +498,7 @@ fun LemmyCommunityScreen(name: String, nav: Nav, onBack: () -> Unit) {
 }
 
 @Composable
-private fun communitiesVm(account: LemmyAccount, search: String): PagedVm<LemmyCommunity> =
+internal fun communitiesVm(account: LemmyAccount, search: String): PagedVm<LemmyCommunity> =
     viewModel(key = "lemmy-communities-${account.server}-${account.name}-$search") {
         PagedVm<LemmyCommunity> { cursor ->
             val page = cursor?.toInt() ?: 1
@@ -504,7 +512,7 @@ private fun communitiesVm(account: LemmyAccount, search: String): PagedVm<LemmyC
 internal fun LemmyCommunityResults(query: String, account: LemmyAccount, nav: Nav, modifier: Modifier = Modifier) {
     val vm = communitiesVm(account, query.trim())
     androidx.compose.runtime.key(vm) {
-        PagedList(vm, modifier, empty = "No communities found. Try another search.", tab = "search") { c -> CommunityRow(c, account, nav) }
+        PagedList(vm, modifier, empty = "No communities found. Try another search.", tab = "search") { c -> CommunityRow(c, account) { nav.lemmyCommunity(c.address) } }
     }
 }
 
@@ -658,19 +666,19 @@ internal fun LemmyManage(nav: Nav) {
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { asked = query.trim() }),
                 )
             }
-        }) { c -> CommunityRow(c, account, nav) }
+        }) { c -> CommunityRow(c, account) { nav.lemmyCommunity(c.address) } }
     }
 }
 
 @Composable
-private fun CommunityRow(c: LemmyCommunity, account: LemmyAccount, nav: Nav) {
-    Row(Modifier.fillMaxWidth().clickable { nav.lemmyCommunity(c.address) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+internal fun CommunityRow(c: LemmyCommunity, account: LemmyAccount, subscribe: Boolean = true, onOpen: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         CommunityPicture(c, 40)
         Column(Modifier.padding(horizontal = 12.dp).weight(1f)) {
             Text(c.title, localise = false, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(c.handle(account.host) + " · " + compact(c.subscribers), localise = false, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (account.signedIn) SubscribeButton(c)
+        if (account.signedIn && subscribe) SubscribeButton(c)
     }
 }
 

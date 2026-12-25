@@ -295,6 +295,7 @@ internal fun FeedRow(item: FeedItem, nav: Nav, following: Boolean = false) {
 @Composable
 fun HomeScreen(nav: Nav, onSearch: () -> Unit, onCompose: () -> Unit, onDrafts: () -> Unit, onFeeds: () -> Unit = {}) {
     val source = homeSource()
+    val lemmy by Graph.store.lemmy.collectAsState()
     val session by Graph.store.session.collectAsState()
     val feedGeneration by Graph.store.feedGeneration.collectAsState()
     val settings by Graph.store.settings.collectAsState()
@@ -354,6 +355,7 @@ fun HomeScreen(nav: Nav, onSearch: () -> Unit, onCompose: () -> Unit, onDrafts: 
                 if (hasDrafts) androidx.compose.material3.FilledTonalButton(onClick = onDrafts) { Text("Drafts") }
                 FloatingActionButton(onClick = onCompose) { Icon(Icons.Rounded.Edit, "New post") }
             }
+            if (source == HomeSource.LEMMY && lemmy?.signedIn == true) FloatingActionButton(onClick = { nav.lemmyWrite(null) }) { Icon(Icons.Rounded.Edit, "New post") }
         },
     ) { pad ->
         Box(Modifier.padding(top = pad.calculateTopPadding())) {
