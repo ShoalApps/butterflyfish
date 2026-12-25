@@ -59,12 +59,16 @@ def crashed():
     return "FATAL EXCEPTION" in sh("adb", "logcat", "-d", "-b", "crash")
 
 
+class Failed(Exception):
+    pass
+
+
 def fail(why):
     shot("failed")
     print(f"\nFAILED: {why}\nOn screen: {[n[0] for n in nodes()]}")
     print("Last requests:", [(m, p) for m, p, _ in pretend_servers.seen[-25:]])
     print(sh("adb", "logcat", "-d", "-b", "crash")[-6000:])
-    raise SystemExit(1)
+    raise Failed(why)
 
 
 def see(words, exact=False, seconds=30, scroll=False):
@@ -112,12 +116,14 @@ def launch(link=None):
 
 
 def dismiss_welcome():
-    """The question about error reports, which only builds with somewhere to send them ask."""
-    time.sleep(4)
-    for words, x, y in nodes():
-        if words == "No thanks":
-            adb(f"input tap {x} {y}")
-            time.sleep(1.5)
+    """What's new, and the question about error reports, which only builds with somewhere to send them ask."""
+    quiet = 0
+    while quiet < 2:
+        time.sleep(2)
+        button = next((n for n in nodes() if n[0] in ("Let's dive in", "No thanks")), None)
+        if button:
+            adb(f"input tap {button[1]} {button[2]}")
+        quiet = 0 if button else quiet + 1
 
 
 def trust_this_computer():
@@ -154,23 +160,9 @@ def signed_in():
     see("A post with a quote inside")
 
 
-def main():
-    os.makedirs(OUT, exist_ok=True)
-    trust_this_computer()
-    pretend_servers.start(8443, "/tmp/smoke.pem", "/tmp/smoke.key")
-    print(sh("adb", "install", "-r", "-g", sys.argv[1], timeout=240, ok=True))
-    adb("settings put secure show_ime_with_hard_keyboard 0")
-    adb("svc power stayon true")
-    sh("adb", "logcat", "-c")
-    sh("adb", "logcat", "-b", "crash", "-c")
-
-    print("== Signed out", flush=True)
-    launch()
-    dismiss_welcome()
+def app_password():
     see("Home", exact=True)
     shot("home")
-
-    print("== Bluesky with an app password", flush=True)
     choose_server()
     write("Your handle (optional)", "tester")
     tap("Use an app password instead", scroll=True)
@@ -199,11 +191,8 @@ def main():
     see("Signed in as @tester.test")
     shot("settings")
 
-    print("== Bluesky's own sign-in page", flush=True)
-    adb(f"pm clear {PKG}")
-    pretend_servers.seen.clear()
-    launch()
-    dismiss_welcome()
+
+def own_page():
     choose_server()
     tap("Continue to Bluesky", scroll=True)
     asked("a proved sign-in request", lambda m, p, b: p == "/par" and b.get("code_challenge_method") == "S256")
@@ -214,7 +203,10 @@ def main():
     signed_in()
     shot("timeline-oauth")
 
-    print("== RSS", flush=True)
+
+def rss():
+    adb(f"am force-stop {PKG}")
+    launch()
     tap("Feeds")
     tap("RSS")
     write("Website or feed address", f"{HOST}/feed.xml")
@@ -222,7 +214,11 @@ def main():
     see("Pretend News")
     shot("rss-feeds")
 
-    print("== Lemmy", flush=True)
+
+def lemmy():
+    adb(f"am force-stop {PKG}")
+    launch()
+    tap("Feeds")
     tap("Lemmy")
     tap("Choose a server")
     tap("Address")
@@ -236,7 +232,8 @@ def main():
     see("Signed in as lemtester")
     shot("lemmy-server")
 
-    print("== Everything on one Home", flush=True)
+
+def one_home():
     adb(f"am force-stop {PKG}")
     launch()
     tap("All")
@@ -259,10 +256,35 @@ def main():
     see("Words inside the")
     shot("article")
 
-    if crashed():
-        fail("something crashed along the way")
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    trust_this_computer()
+    pretend_servers.start(8443, "/tmp/smoke.pem", "/tmp/smoke.key")
+    print(sh("adb", "install", "-r", "-g", sys.argv[1], timeout=240, ok=True))
+    adb("settings put secure show_ime_with_hard_keyboard 0")
+    adb("svc power stayon true")
+    failures = []
+    # The first two start afresh; the rest carry on from there. One that fails doesn't stop the others.
+    for name, walk, afresh in (("Bluesky with an app password", app_password, True), ("Bluesky's own sign-in page", own_page, True),
+                               ("RSS", rss, False), ("Lemmy", lemmy, False), ("Everything on one Home", one_home, False)):
+        print(f"== {name}", flush=True)
+        sh("adb", "logcat", "-b", "crash", "-c")
+        try:
+            if afresh:
+                adb(f"pm clear {PKG}")
+                pretend_servers.seen.clear()
+                launch()
+                dismiss_welcome()
+            walk()
+            if crashed():
+                fail("something crashed along the way")
+        except Failed as e:
+            failures.append(f"{name}: {e}")
     if pretend_servers.problems:
-        fail(f"requests a real server would refuse: {pretend_servers.problems}")
+        failures.append(f"requests a real server would refuse: {pretend_servers.problems}")
+    if failures:
+        raise SystemExit("\nNot working:\n" + "\n".join(failures))
     print("\nEverything worked.")
 
 
