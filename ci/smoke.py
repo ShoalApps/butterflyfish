@@ -309,6 +309,33 @@ def one_home():
     shot("article")
 
 
+def lemmy_extras():
+    adb(f"am force-stop {PKG}")
+    launch()
+    tap("Notifications")
+    tap("Lemmy · 1")
+    see("rae@example.com replied to you")
+    shot("lemmy-notifications")
+    tap("rae@example.com replied to you", exact=False)
+    see("One conversation")
+    see("A pretend answer to you")
+    asked("marked the reply as read", lambda m, p, b: p.endswith("comment/mark_as_read") and b.get("comment_reply_id") == 31 and b.get("read") is True)
+    shot("lemmy-conversation")
+    tap("Show all comments")
+    see("Sort comments")
+    adb(f"am force-stop {PKG}")
+    launch()
+    tap("Search")
+    write("Search Bluesky and Lemmy", "testing")
+    adb("input keyevent KEYCODE_ENTER")
+    tap("Communities")
+    see("Testing", exact=True)
+    asked("searched the Lemmy server", lambda m, p, b: p.endswith("/search"))
+    shot("lemmy-search")
+    tap("Testing")
+    see("12 subscribers")
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     trust_this_computer()
@@ -320,7 +347,8 @@ def main():
     # The first two start afresh; the rest carry on from there. One that fails doesn't stop the others.
     for name, walk, afresh in (("Bluesky with an app password", app_password, True), ("Bluesky's own sign-in page", own_page, True),
                                ("Video", video, False),
-                               ("RSS", rss, False), ("Lemmy", lemmy, False), ("Everything on one Home", one_home, False)):
+                               ("RSS", rss, False), ("Lemmy", lemmy, False), ("Everything on one Home", one_home, False),
+                               ("Lemmy in Notifications and Search", lemmy_extras, False)):
         print(f"== {name}", flush=True)
         sh("adb", "logcat", "-b", "crash", "-c")
         try:

@@ -1,5 +1,13 @@
 [
   {
+    "title": "Lemmy replies in Notifications",
+    "body": "When you're signed in to Lemmy, answers to you and mentions of you show in Notifications and count on its badge. Tap one to see it in its conversation."
+  },
+  {
+    "title": "Find Lemmy communities from Search",
+    "body": "Once you've added Lemmy, Search has a Communities tab beside Posts and People."
+  },
+  {
     "title": "A better video player",
     "body": "Double-tap a side to skip 10 seconds, hold for double speed, swipe up or down to close, and choose the speed, quality and captions. A button turns the screen for wide videos."
   },

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Bookmark
@@ -73,6 +75,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -90,9 +94,11 @@ import io.github.shoalapps.blobfish.data.LemmyBranch
 import io.github.shoalapps.blobfish.data.LemmyComment
 import io.github.shoalapps.blobfish.data.LemmyCommunity
 import io.github.shoalapps.blobfish.data.LemmyException
+import io.github.shoalapps.blobfish.data.LemmyNotice
 import io.github.shoalapps.blobfish.data.LemmyPost
 import io.github.shoalapps.blobfish.data.LemmyVotes
 import io.github.shoalapps.blobfish.data.MarkdownReading
+import io.github.shoalapps.blobfish.data.MixedFeed
 import io.github.shoalapps.blobfish.data.Page
 import io.github.shoalapps.blobfish.data.WebAddress
 import io.github.shoalapps.blobfish.data.compact
@@ -236,7 +242,9 @@ private fun LemmyActions(post: LemmyPost, onComments: () -> Unit) {
 
 // ---------------- A post and its comments ----------------
 
-class LemmyPostVm(private val account: LemmyAccount, private val id: Long) : ViewModel() {
+class LemmyPostVm(private val account: LemmyAccount, private val id: Long, from: Long? = null) : ViewModel() {
+    /** Only this comment and what's under it, until you ask for the rest. */
+    var from by mutableStateOf(from); private set
     var post by mutableStateOf<LemmyPost?>(null); private set
     var comments by mutableStateOf<List<LemmyComment>>(emptyList()); private set
     var loading by mutableStateOf(true); private set
@@ -252,6 +260,7 @@ class LemmyPostVm(private val account: LemmyAccount, private val id: Long) : Vie
 
     fun refresh() { refreshing = true; load() }
     fun sortBy(choice: String) { sort = choice; loading = true; comments = emptyList(); load() }
+    fun showAll() { from = null; loading = true; comments = emptyList(); load() }
     fun toggle(comment: Long) { collapsed = if (comment in collapsed) collapsed - comment else collapsed + comment }
 
     private fun load() {
@@ -260,7 +269,7 @@ class LemmyPostVm(private val account: LemmyAccount, private val id: Long) : Vie
             error = null
             try {
                 post = Graph.lemmy.post(account, id)
-                comments = Graph.lemmy.comments(account, id, sort)
+                comments = Graph.lemmy.comments(account, id, sort, from)
             } catch (e: CancellationException) { throw e } catch (e: Exception) { error = friendly(e) }
             loading = false; refreshing = false
         }
@@ -280,11 +289,11 @@ class LemmyPostVm(private val account: LemmyAccount, private val id: Long) : Vie
 }
 
 @Composable
-fun LemmyPostScreen(id: Long, nav: Nav, onBack: () -> Unit) {
+fun LemmyPostScreen(id: Long, nav: Nav, onBack: () -> Unit, from: Long? = null, shown: Long? = null) {
     val context = LocalContext.current
     val me by Graph.store.lemmy.collectAsState()
     val account = me ?: LemmyAccount(Lemmy.DEFAULT_SERVER)
-    val vm = viewModel(key = "lemmy-post-${account.server}-${account.name}-$id") { LemmyPostVm(account, id) }
+    val vm = viewModel(key = "lemmy-post-${account.server}-${account.name}-$id-$from") { LemmyPostVm(account, id, from) }
     // What you're answering: a comment, or the post itself (null inside).
     var replying by remember { mutableStateOf<Pair<Boolean, LemmyComment?>>(false to null) }
     val link = remember(nav) { lemmyLink(context, nav) }
@@ -310,13 +319,18 @@ fun LemmyPostScreen(id: Long, nav: Nav, onBack: () -> Unit) {
             LazyColumn(Modifier.fillMaxSize().wrapContentWidth().widthIn(max = 680.dp), contentPadding = PaddingValues(bottom = 96.dp)) {
                 vm.post?.let { post ->
                     item(key = "post") { FullPost(post, nav, link) { reply(null) } }
-                    item(key = "sort") { ChoiceMenu("Sort comments", Lemmy.commentSorts, vm.sort, vm::sortBy) }
+                    if (vm.from != null) item(key = "part") {
+                        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("One conversation", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                            TextButton(onClick = vm::showAll) { Text("Show all comments") }
+                        }
+                    } else item(key = "sort") { ChoiceMenu("Sort comments", Lemmy.commentSorts, vm.sort, vm::sortBy) }
                 }
                 vm.error?.let { problem -> item(key = "error") { Message(problem, "Try again", vm::refresh) } }
                 if (vm.loading) item(key = "loading") { CenterLoading() }
                 else if (vm.post != null && tree.isEmpty() && vm.error == null) item(key = "none") { Message("No comments yet") }
                 items(tree, key = { it.comment.id }) { branch ->
-                    CommentRow(branch, account, vm.post, branch.comment.id in vm.collapsed, branch.comment.id in vm.opening, link, onToggle = { vm.toggle(branch.comment.id) }, onReply = { reply(branch.comment) }) { vm.more(branch.comment.id) }
+                    CommentRow(branch, account, vm.post, branch.comment.id in vm.collapsed, branch.comment.id in vm.opening, branch.comment.id == shown, link, onToggle = { vm.toggle(branch.comment.id) }, onReply = { reply(branch.comment) }) { vm.more(branch.comment.id) }
                 }
             }
         }
@@ -356,7 +370,7 @@ private fun FullPost(post: LemmyPost, nav: Nav, onLink: (String) -> Unit, onRepl
 }
 
 @Composable
-private fun CommentRow(branch: LemmyBranch, account: LemmyAccount, post: LemmyPost?, collapsed: Boolean, opening: Boolean, onLink: (String) -> Unit, onToggle: () -> Unit, onReply: () -> Unit, onMore: () -> Unit) {
+private fun CommentRow(branch: LemmyBranch, account: LemmyAccount, post: LemmyPost?, collapsed: Boolean, opening: Boolean, marked: Boolean, onLink: (String) -> Unit, onToggle: () -> Unit, onReply: () -> Unit, onMore: () -> Unit) {
     val context = LocalContext.current
     val c = branch.comment
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
@@ -365,7 +379,7 @@ private fun CommentRow(branch: LemmyBranch, account: LemmyAccount, post: LemmyPo
     val depth = minOf(branch.depth, 8)
     val bar = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.secondary)[branch.depth % 3]
     Column(
-        Modifier.fillMaxWidth().padding(start = (16 + maxOf(0, depth - 1) * 12).dp, end = 16.dp, top = 2.dp)
+        Modifier.fillMaxWidth().background(if (marked) MaterialTheme.colorScheme.surfaceContainerHigh else androidx.compose.ui.graphics.Color.Transparent).padding(start = (16 + maxOf(0, depth - 1) * 12).dp, end = 16.dp, top = 2.dp)
             .drawBehind { if (depth > 0) drawRect(bar, Offset.Zero, Size(2.dp.toPx(), size.height)) }.padding(start = if (depth > 0) 12.dp else 0.dp),
     ) {
         Row(Modifier.fillMaxWidth().clickable(onClickLabel = if (collapsed) "Show replies" else "Hide this comment and its replies", onClick = onToggle).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -475,6 +489,118 @@ fun LemmyCommunityScreen(name: String, nav: Nav, onBack: () -> Unit) {
     }
 }
 
+@Composable
+private fun communitiesVm(account: LemmyAccount, search: String): PagedVm<LemmyCommunity> =
+    viewModel(key = "lemmy-communities-${account.server}-${account.name}-$search") {
+        PagedVm<LemmyCommunity> { cursor ->
+            val page = cursor?.toInt() ?: 1
+            val found = Graph.lemmy.communities(account, search, page)
+            Page(found, "${page + 1}".takeIf { found.size >= 30 })
+        }
+    }
+
+/** Communities on the Search screen. Your server is only asked once this is showing. */
+@Composable
+internal fun LemmyCommunityResults(query: String, account: LemmyAccount, nav: Nav, modifier: Modifier = Modifier) {
+    val vm = communitiesVm(account, query.trim())
+    androidx.compose.runtime.key(vm) {
+        PagedList(vm, modifier, empty = "No communities found. Try another search.", tab = "search") { c -> CommunityRow(c, account, nav) }
+    }
+}
+
+// ---------------- Replies to you, on the Notifications screen ----------------
+
+@Composable
+internal fun LemmyNotices(account: LemmyAccount, nav: Nav) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var saving by remember(account) { mutableStateOf(false) }
+    val vm = viewModel(key = "lemmy-notices-${account.server}-${account.name}") {
+        fun source(mentions: Boolean) = MixedFeed.Source<LemmyNotice>(if (mentions) "Mentions" else "Replies", { cursor ->
+            val page = cursor?.toInt() ?: 1
+            val found = Graph.lemmy.notices(account, mentions, page)
+            Page(found, "${page + 1}".takeIf { found.size >= Lemmy.NOTICES })
+        }) { it.comment.at }
+        fun start() = MixedFeed<LemmyNotice>(listOf(source(false), source(true)))
+        var mixed = start()
+        var pages = 0
+        PagedVm<LemmyNotice> { cursor ->
+            if (cursor == null) mixed = start()
+            val items = mixed.next()
+            Page(items, "${++pages}".takeIf { mixed.more })
+        }
+    }
+    val unread = LemmyBadge.count(account)
+    LaunchedEffect(account) { LemmyBadge.refresh(account) }
+    androidx.compose.runtime.key(vm) {
+        val state = rememberLazyListState()
+        LaunchedEffect(vm, unread) {
+            // The badge knows of more than this list shows: fetch them, unless you're reading further down.
+            if (!vm.loading && state.isAtTop(leading = 1) && unread > vm.items.count { !LemmyBadge.isRead(account, it) }) vm.refresh()
+        }
+        PagedList(vm, empty = "No replies yet", state = state, tab = "notifications", header = {
+            if (unread > 0) item {
+                TextButton(enabled = !saving, onClick = {
+                    saving = true
+                    scope.launch {
+                        try {
+                            for (mentions in listOf(false, true)) {
+                                // Each round leaves fewer unread, so the first page is always the one to read. Ten rounds is 200.
+                                var rounds = 0
+                                while (rounds++ < 10) {
+                                    val waiting = Graph.lemmy.notices(account, mentions, 1, unreadOnly = true).filterNot { LemmyBadge.isRead(account, it) }
+                                    if (waiting.isEmpty()) break
+                                    waiting.forEach { LemmyBadge.markRead(account, it) }
+                                }
+                            }
+                            LemmyBadge.refresh(account)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            toast(context, friendly(e))
+                        } finally {
+                            saving = false
+                        }
+                    }
+                }) { Text(if (saving) "Marking as read…" else "Mark all as read") }
+            }
+        }) { notice ->
+            NoticeRow(notice, account, LemmyBadge.isRead(account, notice)) {
+                // Opening one reads it. If that can't be saved, it simply stays unread.
+                Graph.scope.launch(Dispatchers.Main) {
+                    try { LemmyBadge.markRead(account, notice) } catch (e: CancellationException) { throw e } catch (_: Exception) { }
+                }
+                // From your own comment when they answered one, so you can see what they're answering.
+                nav.lemmyComment(notice.post, notice.comment.parent ?: notice.comment.id, notice.comment.id)
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoticeRow(notice: LemmyNotice, account: LemmyAccount, read: Boolean, onOpen: () -> Unit) {
+    val c = notice.comment
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    val who = c.author.handle(account.host)
+    Row(
+        Modifier.fillMaxWidth().background(if (read) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer).clickable(onClick = onOpen)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Icon(if (notice.mention) Icons.Rounded.AlternateEmail else Icons.AutoMirrored.Rounded.Reply, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+        Column(Modifier.padding(start = 14.dp).weight(1f)) {
+            val says = io.github.shoalapps.blobfish.AppLanguage.text(if (notice.mention) "$who mentioned you" else "$who replied to you")
+            Text(says + " · " + shortAgo(c.at), localise = false, style = MaterialTheme.typography.bodyMedium, fontWeight = if (read) null else FontWeight.SemiBold)
+            Text(notice.title, localise = false, style = MaterialTheme.typography.labelMedium, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            if (c.gone) Text("This comment was removed", style = MaterialTheme.typography.bodyMedium, color = quiet)
+            else Text(c.text, localise = false, style = MaterialTheme.typography.bodyMedium, color = quiet, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+        }
+        if (!read) {
+            val unread = io.github.shoalapps.blobfish.AppLanguage.text("Unread")
+            Box(Modifier.padding(start = 8.dp, top = 6.dp).size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).semantics { contentDescription = unread })
+        }
+    }
+}
+
 // ---------------- The Lemmy tab on the Feeds screen ----------------
 
 @Composable
@@ -497,14 +623,7 @@ internal fun LemmyManage(nav: Nav) {
     }
     if (signingIn) LemmySignIn(account.server) { signingIn = false }
     LaunchedEffect(query) { if (query.trim() != asked) { kotlinx.coroutines.delay(500); asked = query.trim() } }
-    val search = asked
-    val vm = viewModel(key = "lemmy-communities-${account.server}-${account.name}-$search") {
-        PagedVm<LemmyCommunity> { cursor ->
-            val page = cursor?.toInt() ?: 1
-            val found = Graph.lemmy.communities(account, search, page)
-            Page(found, "${page + 1}".takeIf { found.size >= 30 })
-        }
-    }
+    val vm = communitiesVm(account, asked)
     androidx.compose.runtime.key(vm) {
         PagedList(vm, empty = "No communities found. Try another search.", header = {
             item(key = "account") {
@@ -531,16 +650,19 @@ internal fun LemmyManage(nav: Nav) {
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { asked = query.trim() }),
                 )
             }
-        }) { c ->
-            Row(Modifier.fillMaxWidth().clickable { nav.lemmyCommunity(c.address) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                CommunityPicture(c, 40)
-                Column(Modifier.padding(horizontal = 12.dp).weight(1f)) {
-                    Text(c.title, localise = false, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(c.handle(account.host) + " · " + compact(c.subscribers), localise = false, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (account.signedIn) SubscribeButton(c)
-            }
+        }) { c -> CommunityRow(c, account, nav) }
+    }
+}
+
+@Composable
+private fun CommunityRow(c: LemmyCommunity, account: LemmyAccount, nav: Nav) {
+    Row(Modifier.fillMaxWidth().clickable { nav.lemmyCommunity(c.address) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        CommunityPicture(c, 40)
+        Column(Modifier.padding(horizontal = 12.dp).weight(1f)) {
+            Text(c.title, localise = false, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(c.handle(account.host) + " · " + compact(c.subscribers), localise = false, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (account.signedIn) SubscribeButton(c)
     }
 }
 
