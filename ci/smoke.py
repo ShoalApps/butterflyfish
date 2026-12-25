@@ -410,6 +410,8 @@ def main():
     print(sh("adb", "install", "-r", "-g", sys.argv[1], timeout=240, ok=True))
     adb("settings put secure show_ime_with_hard_keyboard 0")
     adb("svc power stayon true")
+    # Android's own hint about leaving full screen, shown once on a new phone, would cover the app.
+    adb("settings put secure immersive_mode_confirmations confirmed")
     failures = []
     # The first two start afresh; the rest carry on from there. One that fails doesn't stop the others.
     for name, walk, afresh in (("Bluesky with an app password", app_password, True), ("Bluesky's own sign-in page", own_page, True),
