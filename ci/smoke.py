@@ -270,7 +270,11 @@ def lemmy():
     tap("Lemmy")
     tap("Choose a server")
     tap("Address")
-    adb("input keyevent KEYCODE_MOVE_END; input keyevent " + "67 " * 20 + f"; input text {HOST}")
+    # Empties the box both ways, as the tap leaves the cursor somewhere in the suggested address.
+    adb("input keyevent " + "67 " * 20 + "112 " * 20)
+    time.sleep(1)
+    adb(f"input text {HOST}")
+    time.sleep(1)
     tap("Use this server")
     see("without an account")
     tap("Sign in")
