@@ -1,5 +1,13 @@
 [
   {
+    "title": "Write Lemmy posts",
+    "body": "Signed in to Lemmy, the pencil on Lemmy's Home and on every community starts a post: a title, and a link or some text if you like."
+  },
+  {
+    "title": "Find what you saved on Lemmy",
+    "body": "Posts you save now have a place of their own: Home → Lemmy → Saved."
+  },
+  {
     "title": "Videos in a small window",
     "body": "Leave the app while a video plays and it carries on in a corner of the screen. Or tap the small window button in the player, and keep reading while you watch."
   },

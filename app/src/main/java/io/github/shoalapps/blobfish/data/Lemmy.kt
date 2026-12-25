@@ -187,8 +187,19 @@ class Lemmy(private val http: OkHttpClient) {
         else call(account, "POST", "comment/mark_as_read", body = buildJsonObject { put("comment_reply_id", id); put("read", true) })
     }
 
+    /** Posts to a community and returns the post as everyone sees it. [url] and [body] may be blank. */
+    suspend fun write(account: LemmyAccount, community: Long, title: String, url: String, body: String, nsfw: Boolean): LemmyPost =
+        post(call(account, "POST", "post", body = buildJsonObject {
+            put("community_id", community); put("name", title.trim()); put("nsfw", nsfw)
+            // A plain http address stays as you gave it: not every website has the secure kind.
+            (url.trim().takeIf { it.startsWith("http://", true) } ?: WebAddress.typed(url)).let { if (url.isNotBlank() && it != null) put("url", it) }
+            body.trim().takeIf { it.isNotEmpty() }?.let { put("body", it) }
+        }).o("post_view")) ?: throw LemmyException(200, null, "Something went wrong. Try again.")
+
     companion object {
         const val NOTICES = 20
+        /** Lemmy's own limits for a title. */
+        val TITLE = 3..200
         const val DEFAULT_SERVER = "https://lemmy.world"
         val sorts = listOf("Active" to "Active", "Hot" to "Hot", "New" to "New", "TopDay" to "Top today", "TopWeek" to "Top this week", "TopMonth" to "Top this month", "TopAll" to "Top of all time")
         val commentSorts = listOf("Hot" to "Hot", "Top" to "Top", "New" to "New", "Old" to "Old")
@@ -206,6 +217,10 @@ class Lemmy(private val http: OkHttpClient) {
             "couldnt_find_community", "couldnt_find_post", "couldnt_find_comment", "not_found" -> "That isn't there any more."
             "locked" -> "This post is locked, so nobody can reply."
             "banned_from_community", "person_is_banned_from_community", "site_ban" -> "You can't do that because you've been banned there."
+            "only_mods_can_post_in_community" -> "Only this community's moderators can post here."
+            "invalid_post_title" -> "That title isn't allowed. It needs 3 to 200 characters."
+            "invalid_url" -> "That doesn't look like a web address."
+            "language_not_allowed" -> "This community only takes posts marked with its own languages, which CuttleFeed can't set yet."
             "downvotes_are_disabled" -> "This server doesn't have downvotes."
             else -> when (status) {
                 401 -> "Your Lemmy sign-in has ended. Sign in again."

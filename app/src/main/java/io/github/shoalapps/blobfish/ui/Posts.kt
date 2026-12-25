@@ -138,6 +138,8 @@ class Nav(
     val lemmyComment: (Long, Long, Long) -> Unit = { _, _, _ -> },
     /** A Lemmy community, as name@server. */
     val lemmyCommunity: (String) -> Unit = {},
+    /** Writes a Lemmy post: to a community, as name@server, or to one you choose there. */
+    val lemmyWrite: (String?) -> Unit = {},
     /** The Feeds screen, on one of its tabs: "rss" or "lemmy". */
     val sources: (String) -> Unit = {},
 )

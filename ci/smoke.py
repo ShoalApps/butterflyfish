@@ -18,7 +18,9 @@ PKG = "io.github.shoalapps.blobfish"
 HOST = "10.0.2.2:8443"  # this computer, as the emulator sees it
 OUT = "shots"
 CERTS = "/system/etc/security/cacerts"
-POPUPS = [("Let's dive in", None), ("No thanks", None), ("Dismiss", "A new version of CuttleFeed is ready")]
+POPUPS = [("Let's dive in", None), ("No thanks", None), ("Dismiss", "A new version of CuttleFeed is ready"),
+          # Android's own parts being slow to start on a busy computer. The app itself hanging still fails.
+          ("Wait", "Pixel Launcher isn't responding"), ("Wait", "System UI isn't responding")]
 shots = 0
 
 
@@ -349,6 +351,25 @@ def lemmy_extras():
     see("12 subscribers")
 
 
+def lemmy_write():
+    adb(f"am force-stop {PKG}")
+    launch()
+    tap("Lemmy")
+    tap("Saved")
+    asked("asked for saved posts", lambda m, p, b: p.endswith("/post/list"))
+    see("A pretend Lemmy post")
+    tap("New post")
+    tap("Testing")
+    write("Title", "Written%son%sa%sphone")
+    write("Text (optional)", "Hello")
+    adb("input keyevent KEYCODE_BACK")
+    time.sleep(1)
+    shot("lemmy-write")
+    tap("Post")
+    asked("sent the post", lambda m, p, b: m == "POST" and p == "/api/v3/post" and b.get("name") == "Written on a phone" and b.get("body") == "Hello" and b.get("community_id") == 5 and "url" not in b)
+    see("A pretend comment")
+
+
 def phone_notifications():
     """A Lemmy reply and an RSS article that come in while the app is closed. Last, as it moves the phone's clock."""
     adb(f"am force-stop {PKG}")
@@ -418,6 +439,7 @@ def main():
                                ("Video", video, False),
                                ("RSS", rss, False), ("Lemmy", lemmy, False), ("Everything on one Home", one_home, False),
                                ("Lemmy in Notifications and Search", lemmy_extras, False),
+                               ("Writing on Lemmy", lemmy_write, False),
                                ("Phone notifications", phone_notifications, False)):
         print(f"== {name}", flush=True)
         sh("adb", "logcat", "-b", "crash", "-c")
