@@ -298,12 +298,17 @@ def videos():
     shot("videos")
     adb("input swipe 540 1700 540 400 500")
     see("The second video to swipe")
-    likes = len([1 for _, p, _ in pretend_servers.seen if p.endswith("createRecord")])
-    adb("input tap 540 1000 & sleep 0.12; input tap 540 1000; wait")
-    for _ in range(20):
-        if len([1 for _, p, b in pretend_servers.seen if p.endswith("createRecord")]) > likes:
+    time.sleep(2)  # a tap while the page still moves only stops it
+    def likes():
+        return len([1 for _, p, _ in pretend_servers.seen if p.endswith("createRecord")])
+    before = likes()
+    # adb can't promise how far apart two taps land, so try a few gaps. Liking twice does nothing.
+    for gap in (.12, .06, .2, .01, .15, .1):
+        adb(f"input tap 540 1000 & sleep {gap}; input tap 540 1000; wait")
+        time.sleep(3)
+        if likes() > before:
+            print(f"(two taps {gap} s apart)", flush=True)
             break
-        time.sleep(1)
     else:
         fail("a double tap didn't like the video")
     print("ok: double-tap to like", flush=True)
