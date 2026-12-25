@@ -171,6 +171,7 @@ class Handler(BaseHTTPRequestHandler):
             "app.bsky.notification.listNotifications": {"notifications": [
                 {"uri": "at://did:plc:friend/app.bsky.graph.follow/1", "cid": "n1", "author": FRIEND, "reason": "follow", "record": {"$type": "app.bsky.graph.follow", "createdAt": NOW}, "isRead": False, "indexedAt": NOW, "labels": []}]},
             "com.atproto.repo.createRecord": {"uri": "at://did:plc:tester/record/1", "cid": "new", "validationStatus": "valid"},
+            "com.atproto.repo.putRecord": {"uri": "at://did:plc:tester/record/1", "cid": "new", "validationStatus": "valid"},
             "app.bsky.feed.getAuthorFeed": {"feed": [{"post": FIRST}]},
         }.get(name, {}))
 

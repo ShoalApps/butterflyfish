@@ -178,7 +178,7 @@ def app_password():
     signed_in()
     shot("timeline")
     tap("Like", exact=False)
-    asked("a like", lambda m, p, b: p.endswith("createRecord") and b.get("collection") == "app.bsky.feed.like")
+    asked("a like", lambda m, p, b: p.endswith("putRecord") and b.get("collection") == "app.bsky.feed.like")
     tap("Hello from the pretend server")
     see("A reply in the thread")
     shot("thread")
