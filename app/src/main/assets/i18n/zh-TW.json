@@ -338,7 +338,6 @@
   "Your server doesn't support signing in this way": "您的伺服器不支持這樣簽署",
   "Your settings, history and sign-ins came across from the Tintloom version. You can uninstall it now; it won't get updates any more.": "您的設定、 歷史與簽名從 Tintloom 版本中找到。您可以現在解開它; 它將不再更新。",
   "Yours to revisit": "重新來過吧",
-  "atproto transition:generic": "原始轉換: generic",
   "d MMM yyyy": "d MMYYYYY : (美式)",
   "followed you": "跟著你",
   "got {0} ({1} chars)": "得到 {0} ({1} 字元)",

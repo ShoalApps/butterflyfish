@@ -359,7 +359,6 @@
   "Your server doesn't support signing in this way": "Serverul nu suportă semnarea în acest fel",
   "Your settings, history and sign-ins came across from the Tintloom version. You can uninstall it now; it won't get updates any more.": "Setări, istorie și sign-in-uri venit peste din versiunea Tintloom. Puteți dezinstala acum; nu va primi actualizări nici mai mult.",
   "Yours to revisit": "Al tău să revizite",
-  "atproto transition:generic": "tranzitie atproto:generic",
   "d MMM yyyy": "d MMM aaaa",
   "followed you": "Te-am urmărit.",
   "got {0} ({1} chars)": "Am primit {0} ({1} Chars)",

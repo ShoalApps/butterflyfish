@@ -349,6 +349,22 @@ def videos():
     see("Feeds")
 
 
+def messages():
+    adb(f"am force-stop {PKG}")
+    launch()
+    tap("Notifications")
+    tap("Messages")
+    see("Requests")
+    tap("A pretend message")
+    tap("Write a message")
+    adb("input text 'Hello%sback'")
+    asked("marked the chat as read", lambda m, p, b: p.endswith("convo.updateRead") and b.get("convoId") == "talk")
+    tap("Send")
+    asked("sent the message", lambda m, p, b: p.endswith("convo.sendMessage") and b["message"]["text"] == "Hello back")
+    see("Hello back")
+    shot("messages")
+
+
 def rss():
     adb(f"am force-stop {PKG}")
     launch()
@@ -544,7 +560,7 @@ def main():
     # The first two start afresh; the rest carry on from there. One that fails doesn't stop the others.
     for name, walk, afresh in (("Bluesky with an app password", app_password, True), ("Bluesky's own sign-in page", own_page, True),
                                ("Video", video, False), ("Clearing notifications", notifications_clear, False),
-                               ("Swiping through videos", videos, False),
+                               ("Swiping through videos", videos, False), ("Messages", messages, False),
                                ("RSS", rss, False), ("Lemmy", lemmy, False), ("Everything on one Home", one_home, False),
                                ("Lemmy in Notifications and Search", lemmy_extras, False),
                                ("Writing on Lemmy", lemmy_write, False),

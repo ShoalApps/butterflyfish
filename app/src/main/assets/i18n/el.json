@@ -339,7 +339,6 @@
   "Your server doesn't support signing in this way": "Ο διακομιστής σας δεν υποστηρίζει την υπογραφή με αυτόν τον τρόπο",
   "Your settings, history and sign-ins came across from the Tintloom version. You can uninstall it now; it won't get updates any more.": "Οι ρυθμίσεις, το ιστορικό και τα log-ins σας ήρθαν σε επαφή με την έκδοση Tintloom. Μπορείτε να την απεγκαταστήσετε τώρα, δεν θα λάβει ενημερώσεις πια.",
   "Yours to revisit": "Δική σου να την ξαναεπισκεφτείς.",
-  "atproto transition:generic": "ATROTO μεταβατικό:γενικό",
   "d MMM yyyy": "d MMM εεεε",
   "followed you": "Σε ακολούθησα.",
   "got {0} ({1} chars)": "Έχω {0} ({1} chars)",

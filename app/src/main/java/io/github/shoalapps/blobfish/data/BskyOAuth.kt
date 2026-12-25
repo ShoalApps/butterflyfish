@@ -41,7 +41,9 @@ object BskyOAuth {
     const val CLIENT_ID = "https://shoalapps.github.io/oauth/blobfish.json"
     /** Native apps return on a scheme made from the client ID's host, reversed. */
     const val REDIRECT = "io.github.shoalapps:/oauth/blobfish"
-    private const val SCOPE = "atproto transition:generic"
+    private const val BASIC = "atproto transition:generic"
+    /** With direct messages too. The app's description has to list everything here. */
+    private const val SCOPE = "$BASIC ${Chats.SCOPE}"
     private const val KEY_ALIAS = "blobfish-dpop"
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -167,12 +169,14 @@ object BskyOAuth {
         val token = meta.s("token_endpoint")!!
         val verifier = randomString(48)
         val state = randomString(16)
-        val form = buildMap {
-            put("client_id", CLIENT_ID); put("response_type", "code"); put("redirect_uri", REDIRECT); put("scope", SCOPE); put("state", state)
+        fun form(scope: String) = buildMap {
+            put("client_id", CLIENT_ID); put("response_type", "code"); put("redirect_uri", REDIRECT); put("scope", scope); put("state", state)
             put("code_challenge", b64(sha256(verifier))); put("code_challenge_method", "S256")
             h?.let { put("login_hint", it) }
         }
-        val requestUri = postForm(http, par, form).s("request_uri") ?: throw AtpException(500, "Bluesky didn't start the sign-in")
+        // A server that doesn't know about messages can still sign you in for everything else.
+        val answer = try { postForm(http, par, form(SCOPE)) } catch (e: AtpException) { if (e.error == "invalid_scope") postForm(http, par, form(BASIC)) else throw e }
+        val requestUri = answer.s("request_uri") ?: throw AtpException(500, "Bluesky didn't start the sign-in")
         save(context, Pending(state, verifier, meta.s("issuer") ?: issuer, token, did, realHandle, pds))
         "$authorize?client_id=${Uri.encode(CLIENT_ID)}&request_uri=${Uri.encode(requestUri)}"
     }
@@ -194,13 +198,13 @@ object BskyOAuth {
         val (pds, handle) = if (p.pds != null && p.did == sub) p.pds to p.handle else didDoc(http, sub)
         if (p.did == null && authServerFor(http, pds).trimEnd('/') != p.issuer.trimEnd('/')) throw AtpException(400, "That account's server didn't sign you in")
         clear(context)
-        Session(sub, handle ?: sub, t.s("access_token")!!, t.s("refresh_token") ?: "", pds, oauth = true, tokenUrl = p.tokenUrl)
+        Session(sub, handle ?: sub, t.s("access_token")!!, t.s("refresh_token") ?: "", pds, oauth = true, tokenUrl = p.tokenUrl, scope = t.s("scope"))
     }
 
     /** New tokens from the refresh token. */
     fun refresh(http: OkHttpClient, s: Session): Session {
         val t = postForm(http, s.tokenUrl!!, mapOf("grant_type" to "refresh_token", "refresh_token" to s.refresh, "client_id" to CLIENT_ID))
-        return s.copy(access = t.s("access_token")!!, refresh = t.s("refresh_token") ?: s.refresh)
+        return s.copy(access = t.s("access_token")!!, refresh = t.s("refresh_token") ?: s.refresh, scope = t.s("scope") ?: s.scope)
     }
 
     // ---- Remembering the pending sign-in across the browser trip ----

@@ -50,6 +50,8 @@ def with_video(base, n=4, text="A post with a video"):
 
 
 notices_seen = []  # when the app said it had looked; one of the two it counts is never listed
+chat = [{"$type": "chat.bsky.convo.defs#messageView", "id": "m1", "rev": "1", "text": "A pretend message", "sender": {"did": "did:plc:friend"}, "sentAt": NOW}]
+chat_read = set()
 lemmy_read = set()  # replies the app has marked as read
 lemmy_replies = {31: "A pretend answer to you"}  # the test adds another later
 
@@ -176,9 +178,25 @@ class Handler(BaseHTTPRequestHandler):
                 if body.get("code") != "good" or b64(hashlib.sha256(body["code_verifier"].encode()).digest()) != oauth["code_challenge"]:
                     problems.append(f"bad token request: {body}")
                     return self.answer({"error": "invalid_grant"}, 400)
-                self.answer({"access_token": "oauth-token", "refresh_token": "again", "token_type": "DPoP", "sub": "did:web:" + self.headers["Host"], "scope": "atproto"})
+                self.answer({"access_token": "oauth-token", "refresh_token": "again", "token_type": "DPoP", "sub": "did:web:" + self.headers["Host"], "scope": oauth.get("scope", "atproto")})
             return None
         return self.answer({"error": "NotFound"}, 404)
+
+    def messages(self, name, body):
+        if self.headers.get("atproto-proxy") != "did:web:api.bsky.chat#bsky_chat":
+            return self.answer({"error": "MethodNotImplemented", "message": "Not passed on to Bluesky's messages"}, 501)
+        if name == "sendMessage":
+            chat.append({"$type": "chat.bsky.convo.defs#messageView", "id": f"m{len(chat) + 1}", "rev": f"{len(chat) + 1}", "text": body["message"]["text"], "sender": {"did": "did:web:" + self.headers["Host"]}, "sentAt": NOW})
+            return self.answer({k: v for k, v in chat[-1].items() if k != "$type"})
+        if name == "updateRead":
+            chat_read.add(body["convoId"])
+        convo = {"id": "talk", "rev": "1", "members": [FRIEND, {**TESTER, "did": "did:web:" + self.headers["Host"]}], "muted": False, "status": "accepted", "unreadCount": 0 if chat_read else 1, "lastMessage": chat[-1]}
+        return self.answer({
+            "listConvos": {"convos": [] if "status=request" in self.path else [convo]},
+            "getConvo": {"convo": convo}, "getConvoForMembers": {"convo": convo}, "updateRead": {"convo": convo},
+            "getMessages": {"messages": chat[::-1]},
+            "getUnreadCounts": {"unreadAcceptedConvos": convo["unreadCount"], "unreadRequestConvos": 0},
+        }.get(name, {}))
 
     def bluesky(self, name, body, base):
         if name == "com.atproto.server.describeServer":
@@ -195,6 +213,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.answer({"error": "AuthMissing", "message": "Authentication Required"}, 401)
         if name == "app.bsky.notification.updateSeen" and body["seenAt"] > NOW:
             notices_seen.append(body["seenAt"])
+        if name.startswith("chat.bsky.convo."):
+            return self.messages(name.rsplit(".", 1)[1], body)
         return self.answer({
             "app.bsky.feed.getTimeline": {"feed": [{"post": FIRST}, {"post": QUOTE}, {"post": with_video(base)}]},
             "app.bsky.feed.getFeed": {"feed": [{"post": with_video(base, 5, "The first video to swipe")}, {"post": FIRST}, {"post": with_video(base, 6, "The second video to swipe")}] if "thevids" in self.path else []},

@@ -1,5 +1,9 @@
 [
   {
+    "title": "Direct messages",
+    "body": "Read and write Bluesky messages, from the envelope at the top of Notifications or on someone's profile. Answer requests, react, mute or leave a chat. You'll need to sign in once more, so Bluesky can ask whether to allow it."
+  },
+  {
     "title": "Swipe through videos",
     "body": "The new Videos button on Home plays Bluesky's videos full screen, one after another. Swipe up for the next, tap to pause, double-tap to like, or switch to the people you follow."
   },

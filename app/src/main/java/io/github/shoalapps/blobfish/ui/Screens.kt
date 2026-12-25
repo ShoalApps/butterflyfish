@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.MailOutline
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwitchAccount
@@ -340,6 +341,8 @@ fun HomeScreen(nav: Nav, onSearch: () -> Unit, onCompose: () -> Unit, onDrafts: 
                 TopAppBar(
                     title = { Wordmark() },
                     actions = {
+                        // Only while something new waits there; otherwise it's at the top of Notifications.
+                        if (MessagesBadge.count(owner) > 0) MessagesButton(owner, nav)
                         IconButton(onClick = nav.videos) { Icon(Icons.Rounded.SmartDisplay, "Videos") }
                         IconButton(onClick = onFeeds) { Icon(Icons.Rounded.DynamicFeed, "Feeds") }
                         IconButton(onClick = onSearch) { Icon(Icons.Rounded.Search, "Search") }
@@ -744,6 +747,15 @@ private enum class NotificationFilter(val label: String, val reasons: List<Strin
     Follows("Follows", listOf("follow")),
 }
 
+/** The way to your messages, with how many chats have something new. */
+@Composable
+private fun MessagesButton(owner: String?, nav: Nav) {
+    val waiting = MessagesBadge.count(owner)
+    IconButton(onClick = nav.messages) {
+        androidx.compose.material3.BadgedBox(badge = { if (waiting > 0) androidx.compose.material3.Badge { Text("$waiting", localise = false) } }) { Icon(Icons.Rounded.MailOutline, "Messages") }
+    }
+}
+
 @Composable
 fun NotificationsScreen(nav: Nav, onSignIn: () -> Unit) {
     val session by Graph.store.session.collectAsState()
@@ -756,7 +768,9 @@ fun NotificationsScreen(nav: Nav, onSignIn: () -> Unit) {
     val onLemmy = lemmy != null && choseLemmy
     Scaffold(contentWindowInsets = WindowInsets(0), topBar = {
         Column {
-            TopAppBar(title = { Text("Notifications") })
+            TopAppBar(title = { Text("Notifications") }, actions = {
+                if (owner != null) MessagesButton(owner, nav)
+            })
             if (lemmy != null) Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 fun label(name: String, unread: Int) = if (unread > 0) "$name · $unread" else name
                 FilterChip(selected = !onLemmy, onClick = { choseLemmy = false }, label = { Text(label("Bluesky", NotificationBadge.count(owner)), localise = false) })
@@ -1010,6 +1024,7 @@ private fun ProfileHeader(p: Profile, nav: Nav, followed: String?, isMe: Boolean
             // Profile editing is Bluesky's for now (Twitter profiles are edited on Twitter).
             if (isMe && !TwitterParse.isTwitter(p.author.did)) androidx.compose.material3.OutlinedButton(onClick = nav.editProfile) { Text("Edit profile") }
             if (signedIn && !isMe) {
+                if (!TwitterParse.isTwitter(p.author.did)) IconButton(onClick = { nav.message(p.author.did) }) { Icon(Icons.Rounded.MailOutline, "Message") }
                 if (followed == null) Button(onClick = onFollow) { Text(if (p.followsYou) "Follow back" else "Follow") }
                 else androidx.compose.material3.FilledTonalButton(onClick = onUnfollow) { Text("Following") }
             }

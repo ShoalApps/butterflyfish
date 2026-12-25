@@ -326,7 +326,6 @@
   "Your server doesn't support signing in this way": "เครื่องแม่ข่ายของคุณไม่รองรับการเซ็นแบบนี้",
   "Your settings, history and sign-ins came across from the Tintloom version. You can uninstall it now; it won't get updates any more.": "การตั้งค่า, ประวัติและลายเซ็นของคุณ ได้พบกับรุ่น Tittloom คุณสามารถยกเลิกการติดตั้งได้ในขณะนี้; มันจะไม่ได้รับการปรับปรุงเพิ่มเติม",
   "Yours to revisit": "ของคุณที่จะทบทวน",
-  "atproto transition:generic": "ที่เปลี่ยน: generic",
   "d MMM yyyy": "DMMYYYYY",
   "followed you": "ตามคุณไป",
   "h:mm a · d MMM yyyy": "h: mm a am mam Yyyyy",

@@ -339,7 +339,6 @@
   "Your server doesn't support signing in this way": "Ваш сервер не поддерживает подпись таким образом.",
   "Your settings, history and sign-ins came across from the Tintloom version. You can uninstall it now; it won't get updates any more.": "Ваши настройки, история и входы в систему появились в версии Tintloom. Вы можете удалить ее сейчас; она больше не будет получать обновления.",
   "Yours to revisit": "Ваша, чтобы вернуться",
-  "atproto transition:generic": "Atproto Переход: родовой",
   "d MMM yyyy": "Д МММ yyyyy",
   "followed you": "Следуй за тобой",
   "got {0} ({1} chars)": "Получил {0} ({1} колесницы)",

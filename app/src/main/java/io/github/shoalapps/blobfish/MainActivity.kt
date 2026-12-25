@@ -209,6 +209,9 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
             lemmyComment = { post, from, shown -> navController.navigate("lemmycomment/$post/$from/$shown") },
             lemmyCommunity = { name -> navController.navigate("lemmycommunity/${Uri.encode(name)}") },
             lemmyWrite = { to -> navController.navigate("lemmywrite" + if (to == null) "" else "?to=${Uri.encode(to)}") },
+            messages = { navController.navigate("messages") },
+            chat = { id -> navController.navigate("chat?id=${Uri.encode(id)}") },
+            message = { did -> navController.navigate("chat?with=${Uri.encode(did)}") },
             videos = { navController.navigate("videos") },
             sources = { which -> navController.navigate("feeds?open=$which") },
         )
@@ -285,7 +288,8 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
     io.github.shoalapps.blobfish.ui.NotificationBadgeUpdates()
     val session by Graph.store.session.collectAsState()
     val lemmy by Graph.store.lemmy.collectAsState()
-    val unreadNotifications = io.github.shoalapps.blobfish.ui.NotificationBadge.count(session?.let { it.did + "|" + it.pds }) + io.github.shoalapps.blobfish.ui.LemmyBadge.count(lemmy)
+    val badgeOwner = session?.let { it.did + "|" + it.pds }
+    val unreadNotifications = io.github.shoalapps.blobfish.ui.NotificationBadge.count(badgeOwner) + io.github.shoalapps.blobfish.ui.LemmyBadge.count(lemmy)
     fun unread(t: Tab) = if (t.route == "notifications") unreadNotifications else 0
     fun tapTab(t: Tab) {
         if (route != t.route) navController.goTab(t.route)
@@ -345,6 +349,10 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
                     composable("lemmycomment/{id}/{from}/{shown}") { e ->
                         fun number(key: String) = e.arguments?.getString(key)?.toLongOrNull()
                         io.github.shoalapps.blobfish.ui.LemmyPostScreen(number("id") ?: 0, nav, onBack = { navController.popBackStack() }, from = number("from"), shown = number("shown"))
+                    }
+                    composable("messages") { io.github.shoalapps.blobfish.ui.MessagesScreen(nav, onBack = { navController.popBackStack() }, onSignIn = { navController.navigate("signin") }) }
+                    composable("chat?id={id}&with={with}") { e ->
+                        io.github.shoalapps.blobfish.ui.ChatScreen(e.arguments?.getString("id"), e.arguments?.getString("with"), nav, onBack = { navController.popBackStack() }, onSignIn = { navController.navigate("signin") })
                     }
                     composable("videos") { io.github.shoalapps.blobfish.ui.VideosScreen(nav, covered = composing, onBack = { navController.popBackStack() }) }
                     composable("lemmywrite?to={to}") { e ->
