@@ -18,6 +18,7 @@ PKG = "io.github.shoalapps.blobfish"
 HOST = "10.0.2.2:8443"  # this computer, as the emulator sees it
 OUT = "shots"
 CERTS = "/system/etc/security/cacerts"
+POPUPS = [("Let's dive in", None), ("No thanks", None), ("Dismiss", "A new version of CuttleFeed is ready")]
 shots = 0
 
 
@@ -76,9 +77,12 @@ def see(words, exact=False, seconds=30, scroll=False):
     end = time.time() + seconds
     while time.time() < end:
         screen = nodes()
-        # A pull request's build is numbered lower than the latest release, so it offers to update.
-        if any(n[0] == "A new version of CuttleFeed is ready" for n in screen):
-            _, x, y = next(n for n in screen if n[0] == "Dismiss")
+        # What's new, the question about error reports and, as a pull request's build is numbered lower
+        # than the latest release, the offer to update. Each comes up in its own time, over anything.
+        shown = {n[0] for n in screen}
+        button = next((b for b, title in POPUPS if b in shown and (title is None or title in shown)), None)
+        if button:
+            _, x, y = next(n for n in screen if n[0] == button)
             adb(f"input tap {x} {y}")
             time.sleep(1.5)
             continue
@@ -120,17 +124,6 @@ def asked(what, test, seconds=20):
 def launch(link=None):
     adb(f"am start -W -n {PKG}/.MainActivity" + (f" -a android.intent.action.VIEW -d '{link}'" if link else ""))
     time.sleep(3)
-
-
-def dismiss_welcome():
-    """What's new, and the question about error reports, which only builds with somewhere to send them ask."""
-    quiet = 0
-    while quiet < 2:
-        time.sleep(2)
-        button = next((n for n in nodes() if n[0] in ("Let's dive in", "No thanks")), None)
-        if button:
-            adb(f"input tap {button[1]} {button[2]}")
-        quiet = 0 if button else quiet + 1
 
 
 def trust_this_computer():
@@ -282,7 +275,7 @@ def main():
                 adb(f"pm clear {PKG}")
                 pretend_servers.seen.clear()
                 launch()
-                dismiss_welcome()
+                see("Feeds", exact=True)
             walk()
             if crashed():
                 fail("something crashed along the way")
