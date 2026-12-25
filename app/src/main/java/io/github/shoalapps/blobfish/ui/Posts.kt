@@ -142,6 +142,8 @@ class Nav(
     val lemmyWrite: (String?) -> Unit = {},
     /** The Feeds screen, on one of its tabs: "rss" or "lemmy". */
     val sources: (String) -> Unit = {},
+    /** Videos to swipe through, full screen. */
+    val videos: () -> Unit = {},
 )
 
 fun toast(context: Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
@@ -609,7 +611,7 @@ private fun LinkCardView(card: io.github.shoalapps.blobfish.data.LinkCard, modif
 
 /** Reply, repost, like and share, with optimistic counts and a little pop. */
 @Composable
-private fun Actions(post: Post, nav: Nav) {
+internal fun Actions(post: Post, nav: Nav) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val twitter = io.github.shoalapps.blobfish.data.TwitterParse.isTwitter(post.uri)

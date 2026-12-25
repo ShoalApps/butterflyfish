@@ -75,6 +75,10 @@ internal fun postTextScale(): Float = when (Graph.store.settings.collectAsState(
     else -> 1f
 }
 
+/** The dark colours, for what's dark in every theme. */
+internal fun darkColours(context: android.content.Context, settings: Settings): ColorScheme =
+    if (settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) dynamicDarkColorScheme(context) else Dark
+
 @Composable
 fun SocialTheme(settings: Settings, content: @Composable () -> Unit) {
     val dark = when (settings.theme) {
@@ -85,7 +89,7 @@ fun SocialTheme(settings: Settings, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val colours = when {
         settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            if (dark) darkColours(context, settings) else dynamicLightColorScheme(context)
         dark -> Dark
         else -> Light
     }

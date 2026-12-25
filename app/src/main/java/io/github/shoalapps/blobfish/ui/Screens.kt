@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwitchAccount
 import androidx.compose.material.icons.rounded.Bookmarks
@@ -339,6 +340,7 @@ fun HomeScreen(nav: Nav, onSearch: () -> Unit, onCompose: () -> Unit, onDrafts: 
                 TopAppBar(
                     title = { Wordmark() },
                     actions = {
+                        IconButton(onClick = nav.videos) { Icon(Icons.Rounded.SmartDisplay, "Videos") }
                         IconButton(onClick = onFeeds) { Icon(Icons.Rounded.DynamicFeed, "Feeds") }
                         IconButton(onClick = onSearch) { Icon(Icons.Rounded.Search, "Search") }
                     },

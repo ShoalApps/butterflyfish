@@ -1,5 +1,9 @@
 [
   {
+    "title": "Swipe through videos",
+    "body": "The new Videos button on Home plays Bluesky's videos full screen, one after another. Swipe up for the next, tap to pause, double-tap to like, or switch to the people you follow."
+  },
+  {
     "title": "The unread number clears",
     "body": "Opening Notifications now marks your Bluesky ones as read, so the red number goes. Before, it could get stuck on ones Bluesky counts but doesn't list."
   },

@@ -289,6 +289,35 @@ def notifications_clear():
     print("ok: and it stays gone", flush=True)
 
 
+def videos():
+    adb(f"am force-stop {PKG}")
+    launch()
+    tap("Videos")
+    see("The first video to swipe")
+    time.sleep(4)
+    shot("videos")
+    adb("input swipe 540 1500 540 500 200")
+    see("The second video to swipe")
+    likes = len([1 for _, p, _ in pretend_servers.seen if p.endswith("createRecord")])
+    adb("input tap 540 1000 & sleep 0.12; input tap 540 1000; wait")
+    for _ in range(20):
+        if len([1 for _, p, b in pretend_servers.seen if p.endswith("createRecord")]) > likes:
+            break
+        time.sleep(1)
+    else:
+        fail("a double tap didn't like the video")
+    print("ok: double-tap to like", flush=True)
+    shot("videos-second")
+    tap("Following")
+    see("A post with a video")
+    adb("input tap 540 1000")
+    time.sleep(1)
+    see("Play", exact=True)
+    print("ok: a tap pauses", flush=True)
+    tap("Back")
+    see("Feeds")
+
+
 def rss():
     adb(f"am force-stop {PKG}")
     launch()
@@ -481,7 +510,8 @@ def main():
     # The first two start afresh; the rest carry on from there. One that fails doesn't stop the others.
     for name, walk, afresh in (("Bluesky with an app password", app_password, True), ("Bluesky's own sign-in page", own_page, True),
                                ("Video", video, False), ("Clearing notifications", notifications_clear, False),
-                               ("RSS", rss, False), ("Lemmy", lemmy, False), ("Everything on one Home", one_home, False),
+                               ("Swiping through videos", videos, False),
+                                ("RSS", rss, False), ("Lemmy", lemmy, False), ("Everything on one Home", one_home, False),
                                ("Lemmy in Notifications and Search", lemmy_extras, False),
                                ("Writing on Lemmy", lemmy_write, False),
                                ("Two Lemmy accounts", lemmy_accounts, False),
