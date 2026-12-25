@@ -270,7 +270,8 @@ private fun Videos(vm: PagedVm<FeedItem>, nav: Nav, following: Boolean, covered:
     }
     DisposableEffect(view, playing) { view.keepScreenOn = playing; onDispose { view.keepScreenOn = false } }
 
-    VerticalPager(pager, Modifier.fillMaxSize(), key = { videos.getOrNull(it)?.post?.uri ?: it }) { index ->
+    // A short swipe is enough; the usual half a screen is a long way for a thumb.
+    VerticalPager(pager, Modifier.fillMaxSize(), flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(pager, snapPositionalThreshold = .2f), key = { videos.getOrNull(it)?.post?.uri ?: it }) { index ->
         val post = videos.getOrNull(index)?.post ?: return@VerticalPager
         val reason = warning(post)
         val here = index == page

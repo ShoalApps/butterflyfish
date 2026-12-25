@@ -296,7 +296,7 @@ def videos():
     see("The first video to swipe")
     time.sleep(4)
     shot("videos")
-    adb("input swipe 540 1500 540 500 200")
+    adb("input swipe 540 1700 540 400 500")
     see("The second video to swipe")
     likes = len([1 for _, p, _ in pretend_servers.seen if p.endswith("createRecord")])
     adb("input tap 540 1000 & sleep 0.12; input tap 540 1000; wait")
