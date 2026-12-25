@@ -213,16 +213,18 @@ def video():
     adb(f"am force-stop {PKG}")
     launch()
     see("A post with a video", scroll=True)
-    adb("svc power stayon false")
-    adb("settings put system screen_off_timeout 10000")
+    tap("Play video", scroll=True)
+    asked("the video", lambda m, p, b: p == "/clip.ts")
     try:
-        tap("Play video", scroll=True)
-        asked("the video", lambda m, p, b: p == "/clip.ts")
+        # Only now, or the screen would go off while the test is still looking for the button.
+        adb("settings put system screen_off_timeout 10000")
+        adb("svc power stayon false")
         time.sleep(20)
         shot("video")
         if not awake():
             fail("the screen went off while a video was playing")
         print("ok: the screen stays on while it plays", flush=True)
+        adb("svc power stayon true")
         # A tap in the middle brings the controls back, and the next lands on Pause.
         adb("input tap 540 1200")
         time.sleep(1)
@@ -231,6 +233,7 @@ def video():
         for words in ("Close", "Mute", "Speed and quality", "Turn the screen", "Forward 10 seconds"):
             see(words, exact=True)
         shot("video-paused")
+        adb("svc power stayon false")
         for _ in range(40):
             if not awake():
                 break
