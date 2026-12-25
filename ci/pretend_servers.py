@@ -228,6 +228,7 @@ class Handler(BaseHTTPRequestHandler):
             "comment/list": {"comments": [lemmy_reply(), {"comment": {"id": 70, "path": "0.70", "content": "A pretend comment", "published": NOW}, "creator": {"name": "com", "actor_id": "https://example.com/u/com"}, "counts": {"score": 2, "child_count": 0}}]},
             "community/list": {"communities": [LEMMY_COMMUNITY]},
             "search": {"communities": [LEMMY_COMMUNITY]},
+            "community": {"community_view": LEMMY_COMMUNITY},
         }.get(name, {}))
 
 
