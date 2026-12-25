@@ -102,8 +102,12 @@ class RssTest {
         // Too soon to ask again.
         store.refresh(); assertEquals(1, asked)
         time += RssStore.REFRESH_AFTER + 1
+        store.setNotify(store.state.value.feeds.single().url, true)
+        assertTrue(store.refresh(which = { !it.notify }).isEmpty())
         body = feed("c", "b")
-        store.refresh()
+        // Only what wasn't there before, and the bell stays on through a refresh.
+        assertEquals(listOf("c"), store.refresh(which = { it.notify }).map { it.id })
+        assertTrue(store.state.value.feeds.single().notify)
         assertEquals(listOf("c", "a", "b"), store.state.value.articles.map { it.id })
         body = null
         store.refresh(force = true)

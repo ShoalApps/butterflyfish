@@ -50,11 +50,12 @@ def with_video(base):
 
 
 lemmy_read = set()  # replies the app has marked as read
+lemmy_replies = {31: "A pretend answer to you"}  # the test adds another later
 
 
-def lemmy_reply():
-    return {**lemmy_post(), "comment_reply": {"id": 31, "comment_id": 71, "read": 31 in lemmy_read}, "creator": {"name": "rae", "actor_id": "https://example.com/u/rae"},
-            "comment": {"id": 71, "path": "0.70.71", "content": "A pretend answer to you", "published": NOW}, "counts": {"score": 1, "child_count": 0}}
+def lemmy_reply(n):
+    return {**lemmy_post(), "comment_reply": {"id": n, "comment_id": n + 40, "read": n in lemmy_read}, "creator": {"name": "rae", "actor_id": "https://example.com/u/rae"},
+            "comment": {"id": n + 40, "path": f"0.70.{n + 40}", "content": lemmy_replies[n], "published": NOW}, "counts": {"score": 1, "child_count": 0}}
 
 
 def lemmy_post(vote=0):
@@ -66,9 +67,13 @@ def lemmy_post(vote=0):
     }
 
 
-FEED = f"""<?xml version="1.0" encoding="utf-8"?><rss version="2.0"><channel><title>Pretend News</title><link>https://example.com/</link>
-<item><guid>one</guid><title>The first article</title><pubDate>{time.strftime('%a, %d %b %Y %H:%M:%S GMT', time.gmtime())}</pubDate>
-<description>&lt;p&gt;Words inside the &lt;b&gt;article&lt;/b&gt;&lt;/p&gt;</description></item></channel></rss>"""
+ARTICLES = ["The first article"]  # the test adds another later
+
+
+def feed():
+    items = "".join(f"""<item><guid>{a}</guid><title>{a}</title><pubDate>{time.strftime('%a, %d %b %Y %H:%M:%S GMT', time.gmtime())}</pubDate>
+<description>&lt;p&gt;Words inside the &lt;b&gt;article&lt;/b&gt;&lt;/p&gt;</description></item>""" for a in ARTICLES)
+    return f"""<?xml version="1.0" encoding="utf-8"?><rss version="2.0"><channel><title>Pretend News</title><link>https://example.com/</link>{items}</channel></rss>"""
 
 
 def b64(data):
@@ -144,7 +149,7 @@ class Handler(BaseHTTPRequestHandler):
         base = "https://" + self.headers["Host"]
         seen.append((self.command, path, body))
         if path == "/feed.xml":
-            return self.answer(FEED, kind="application/rss+xml")
+            return self.answer(feed(), kind="application/rss+xml")
         if path == "/clip.m3u8":
             return self.answer(PLAYLIST, kind="application/vnd.apple.mpegurl")
         if path == "/clip.ts":
@@ -222,10 +227,10 @@ class Handler(BaseHTTPRequestHandler):
             "post/list": {"posts": [lemmy_post()]},
             "post": {"post_view": lemmy_post()},
             "post/like": {"post_view": lemmy_post(body.get("score", 0))},
-            "user/unread_count": {"replies": 0 if 31 in lemmy_read else 1, "mentions": 0, "private_messages": 4},
-            "user/replies": {"replies": [lemmy_reply()]},
+            "user/unread_count": {"replies": len(set(lemmy_replies) - lemmy_read), "mentions": 0, "private_messages": 4},
+            "user/replies": {"replies": [lemmy_reply(n) for n in sorted(lemmy_replies, reverse=True)]},
             "user/mention": {"mentions": []},
-            "comment/list": {"comments": [lemmy_reply(), {"comment": {"id": 70, "path": "0.70", "content": "A pretend comment", "published": NOW}, "creator": {"name": "com", "actor_id": "https://example.com/u/com"}, "counts": {"score": 2, "child_count": 0}}]},
+            "comment/list": {"comments": [*map(lemmy_reply, lemmy_replies), {"comment": {"id": 70, "path": "0.70", "content": "A pretend comment", "published": NOW}, "creator": {"name": "com", "actor_id": "https://example.com/u/com"}, "counts": {"score": 2, "child_count": 0}}]},
             "community/list": {"communities": [LEMMY_COMMUNITY]},
             "search": {"communities": [LEMMY_COMMUNITY]},
             "community": {"community_view": LEMMY_COMMUNITY},

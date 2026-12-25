@@ -61,7 +61,10 @@ object LemmyBadge {
     private var latest = 0
 
     fun count(account: LemmyAccount?): Int = unread?.takeIf { it.first == account }?.second ?: 0
-    fun isRead(account: LemmyAccount, notice: LemmyNotice) = notice.read || key(account, notice) in read
+    fun isRead(account: LemmyAccount, notice: LemmyNotice) = notice.read || key(account, notice.id, notice.mention) in read
+
+    /** Set by a tap on a phone notification: the Notifications screen should open on Lemmy. */
+    var opening by mutableStateOf(false)
 
     suspend fun refresh(account: LemmyAccount) {
         val request = ++latest
@@ -76,16 +79,19 @@ object LemmyBadge {
     }
 
     /** Tells the server, and shows it as read once the server agrees. */
-    suspend fun markRead(account: LemmyAccount, notice: LemmyNotice) {
-        if (isRead(account, notice)) return
-        Graph.lemmy.markRead(account, notice)
-        if (isRead(account, notice)) return
+    suspend fun markRead(account: LemmyAccount, notice: LemmyNotice) { if (!notice.read) markRead(account, notice.id, notice.mention) }
+
+    suspend fun markRead(account: LemmyAccount, id: Long, mention: Boolean) {
+        val key = key(account, id, mention)
+        if (key in read) return
+        Graph.lemmy.markRead(account, id, mention)
+        if (key in read) return
         latest++
-        read = read + key(account, notice)
+        read = read + key
         unread = unread?.let { (who, n) -> who to if (who == account) maxOf(0, n - 1) else n }
     }
 
-    private fun key(account: LemmyAccount, notice: LemmyNotice) = "${account.server}|${account.name}|${notice.key}"
+    private fun key(account: LemmyAccount, id: Long, mention: Boolean) = "${account.server}|${account.name}|${LemmyNotice.key(id, mention)}"
 }
 
 /** Keeps the badge up to date while the app is in front: on opening it, then once a minute. */

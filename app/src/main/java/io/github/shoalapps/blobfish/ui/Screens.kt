@@ -747,6 +747,7 @@ fun NotificationsScreen(nav: Nav, onSignIn: () -> Unit) {
     // Lemmy's replies are here too once you've signed in there.
     val lemmy = Graph.store.lemmy.collectAsState().value?.takeIf { it.signedIn }
     var choseLemmy by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(owner == null) }
+    LaunchedEffect(LemmyBadge.opening) { if (LemmyBadge.opening) { choseLemmy = true; LemmyBadge.opening = false } }
     val onLemmy = lemmy != null && choseLemmy
     Scaffold(contentWindowInsets = WindowInsets(0), topBar = {
         Column {

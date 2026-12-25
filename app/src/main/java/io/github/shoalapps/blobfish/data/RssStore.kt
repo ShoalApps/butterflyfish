@@ -32,6 +32,8 @@ data class RssFeed(
     val fetched: Long = 0,
     /** Set when the last try failed. */
     val problem: Boolean = false,
+    /** Whether the phone tells you about new articles (Alerts.kt). */
+    val notify: Boolean = false,
 )
 
 data class RssState(
@@ -155,6 +157,8 @@ class RssStore(private val dir: File, private val now: () -> Long = System::curr
         s.copy(feeds = s.feeds.map { if (it.url == url) it.copy(title = title.trim().ifBlank { it.title }, folder = folder.trim()) else it })
     }
 
+    suspend fun setNotify(url: String, on: Boolean) = update { s -> s.copy(feeds = s.feeds.map { if (it.url == url) it.copy(notify = on) else it }) }
+
     suspend fun setRead(keys: Collection<String>, read: Boolean) {
         if (keys.isEmpty() || (_state.value.loaded && keys.all { (it in _state.value.read) == read })) return
         update { s -> s.copy(read = if (read) s.read + keys else s.read - keys.toSet()) }
@@ -177,12 +181,14 @@ class RssStore(private val dir: File, private val now: () -> Long = System::curr
 
     /**
      * Asks every feed for new articles, a few at a time. Unless [force]d, feeds asked in the last
-     * half hour are left alone. One that fails is marked and the others carry on.
+     * half hour are left alone. One that fails is marked and the others carry on. Returns the
+     * articles not seen before, except from a feed read for the first time, where that's all of them.
      */
-    suspend fun refresh(force: Boolean = false) = refreshing.withLock {
+    suspend fun refresh(force: Boolean = false, which: (RssFeed) -> Boolean = { true }): List<RssArticle> = refreshing.withLock {
         load()
-        val due = _state.value.feeds.filter { force || now() - it.fetched > REFRESH_AFTER }
-        if (due.isEmpty()) return@withLock
+        val due = _state.value.feeds.filter { force || now() - it.fetched > REFRESH_AFTER }.filter(which)
+        if (due.isEmpty()) return@withLock emptyList()
+        var arrived = emptyList<RssArticle>()
         val gate = Semaphore(6)
         val answers = coroutineScope {
             due.map { f ->
@@ -207,11 +213,15 @@ class RssStore(private val dir: File, private val now: () -> Long = System::curr
         val checked = answers.associate { it.first.url to it.first }
         update(news.keys) { s ->
             // You may have renamed or removed a feed while this was going on: only take what the server said.
-            val feeds = s.feeds.map { f -> checked[f.url]?.copy(title = f.title, folder = f.folder) ?: f }
+            val feeds = s.feeds.map { f -> checked[f.url]?.copy(title = f.title, folder = f.folder, notify = f.notify) ?: f }
             val still = feeds.mapTo(HashSet()) { it.url }
             val merged = news.filterKeys { it in still }.flatMap { (url, new) -> merge(s.articles.filter { it.feed == url }, new, s.starred) }
+            val before = s.articles.mapTo(HashSet()) { it.key }
+            val known = s.articles.mapTo(HashSet()) { it.feed }
+            arrived = merged.filter { it.feed in known && it.key !in before }.map { it.copy(html = "") }
             s.copy(feeds = feeds, articles = sort(s.articles.filterNot { it.feed in news } + merged))
         }
+        arrived
     }
 
     /** Old and new together: an article seen before keeps its date if the feed gives none, and starred ones are never dropped. */
