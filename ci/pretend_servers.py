@@ -45,8 +45,8 @@ with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "clip.ts"), "
 PLAYLIST = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:45\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:45.0,\nclip.ts\n#EXT-X-ENDLIST\n"
 
 
-def with_video(base):
-    return post(4, "A post with a video", embed={"$type": "app.bsky.embed.video#view", "cid": "video", "playlist": base + "/clip.m3u8", "aspectRatio": {"width": 16, "height": 9}})
+def with_video(base, n=4, text="A post with a video"):
+    return post(n, text, embed={"$type": "app.bsky.embed.video#view", "cid": "video", "playlist": f"{base}/clip.m3u8?{n}", "aspectRatio": {"width": 16, "height": 9}})
 
 
 notices_seen = []  # when the app said it had looked; one of the two it counts is never listed
@@ -197,6 +197,7 @@ class Handler(BaseHTTPRequestHandler):
             notices_seen.append(body["seenAt"])
         return self.answer({
             "app.bsky.feed.getTimeline": {"feed": [{"post": FIRST}, {"post": QUOTE}, {"post": with_video(base)}]},
+            "app.bsky.feed.getFeed": {"feed": [{"post": with_video(base, 5, "The first video to swipe")}, {"post": FIRST}, {"post": with_video(base, 6, "The second video to swipe")}] if "thevids" in self.path else []},
             "app.bsky.feed.getPostThread": {"thread": {"$type": "app.bsky.feed.defs#threadViewPost", "post": FIRST, "replies": [
                 {"$type": "app.bsky.feed.defs#threadViewPost", "post": post(3, "A reply in the thread"), "replies": []}]}},
             "app.bsky.actor.getPreferences": {"preferences": []},

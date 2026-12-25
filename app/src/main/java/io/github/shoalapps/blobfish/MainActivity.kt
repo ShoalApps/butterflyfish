@@ -209,6 +209,7 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
             lemmyComment = { post, from, shown -> navController.navigate("lemmycomment/$post/$from/$shown") },
             lemmyCommunity = { name -> navController.navigate("lemmycommunity/${Uri.encode(name)}") },
             lemmyWrite = { to -> navController.navigate("lemmywrite" + if (to == null) "" else "?to=${Uri.encode(to)}") },
+            videos = { navController.navigate("videos") },
             sources = { which -> navController.navigate("feeds?open=$which") },
         )
     }
@@ -345,6 +346,7 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
                         fun number(key: String) = e.arguments?.getString(key)?.toLongOrNull()
                         io.github.shoalapps.blobfish.ui.LemmyPostScreen(number("id") ?: 0, nav, onBack = { navController.popBackStack() }, from = number("from"), shown = number("shown"))
                     }
+                    composable("videos") { io.github.shoalapps.blobfish.ui.VideosScreen(nav, covered = composing, onBack = { navController.popBackStack() }) }
                     composable("lemmywrite?to={to}") { e ->
                         io.github.shoalapps.blobfish.ui.LemmyWriteScreen(e.arguments?.getString("to"), onBack = { navController.popBackStack() }) { id -> navController.popBackStack(); navController.navigate("lemmypost/$id") }
                     }

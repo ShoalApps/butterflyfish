@@ -103,7 +103,7 @@ import kotlinx.coroutines.delay
 private const val SKIP_MS = 10_000L
 
 /** Muting one video keeps the next one quiet too, until the app is closed. */
-private var muted by mutableStateOf(false)
+internal var videosMuted by mutableStateOf(false)
 
 private fun Context.activity(): Activity? = generateSequence(this) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull()
 
@@ -131,7 +131,7 @@ internal fun VideoPlayer(media: PlayableMedia, originalUrl: String, window: Vide
     var speed by remember(player) { mutableFloatStateOf(1f) }
     var captions by remember(player) { mutableStateOf(false) }
     // A looping clip has no sound worth starting with.
-    var silent by remember(player) { mutableStateOf(media.loop || muted) }
+    var silent by remember(player) { mutableStateOf(media.loop || videosMuted) }
     var controls by remember { mutableStateOf(true) }
     var menu by remember { mutableStateOf(false) }
     var scrubbing by remember { mutableStateOf<Float?>(null) }
@@ -281,7 +281,7 @@ internal fun VideoPlayer(media: PlayableMedia, originalUrl: String, window: Vide
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(if (length > 0) "${clock(at)} / ${clock(length)}" else clock(at), localise = false, color = Color.White, style = MaterialTheme.typography.labelLarge)
                         Spacer(Modifier.weight(1f))
-                        Tool(if (silent) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, if (silent) "Unmute" else "Mute") { silent = !silent; if (!media.loop) muted = silent; touched++ }
+                        Tool(if (silent) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, if (silent) "Unmute" else "Mute") { silent = !silent; if (!media.loop) videosMuted = silent; touched++ }
                         if (tracks.containsType(C.TRACK_TYPE_TEXT)) Tool(if (captions) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionDisabled, if (captions) "Turn off captions" else "Turn on captions") { captions = !captions; touched++ }
                         Box {
                             Tool(Icons.Rounded.Settings, "Speed and quality") { menu = true }
