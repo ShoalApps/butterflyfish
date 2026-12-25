@@ -46,11 +46,14 @@ object NotificationBadge {
         if (request == latest && Graph.offline.owner() == owner) unread = Unread(owner, count)
     }
 
-    fun markedRead(owner: String, at: Instant) {
+    /** Bluesky knows you've looked, so the number goes. The rows stay marked as new until [leftAfter]. */
+    fun cleared(owner: String) {
         latest++
-        seen = Seen(owner, at)
         unread = Unread(owner, 0)
     }
+
+    /** You've left the list, having seen everything up to [at]. */
+    fun leftAfter(owner: String, at: Instant) { seen = Seen(owner, at) }
 }
 
 /** The same for Lemmy: replies and mentions, for whoever is signed in there. Used on the main thread. */

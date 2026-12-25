@@ -134,6 +134,7 @@ import io.github.shoalapps.blobfish.data.suggestPeople
 import io.github.shoalapps.blobfish.data.shortAgo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import io.github.shoalapps.blobfish.AppLanguage
 import io.github.shoalapps.common.ui.SupportCard
@@ -778,15 +779,16 @@ fun NotificationsScreen(nav: Nav, onSignIn: () -> Unit) {
                 val vm = viewModel(key = "notifs-$owner-${selected.name}") {
                     PagedVm { cursor -> Graph.atp.notifications(cursor, selected.reasons, owner) }
                 }
-                val scope = rememberCoroutineScope()
                 val context = LocalContext.current
                 val online by Graph.offline.online.collectAsState()
                 val seenAt = NotificationBadge.seenAt(owner)
-                var saving by remember(owner) { mutableStateOf(false) }
+                // How far you've read on this visit, and the number that was last looked into.
+                var marked by remember(owner) { mutableStateOf<java.time.Instant?>(null) }
+                var fetchedFor by remember(owner) { mutableStateOf<Int?>(null) }
+                androidx.compose.runtime.DisposableEffect(owner) { onDispose { marked?.let { NotificationBadge.leftAfter(owner, it) } } }
                 fun isRead(notification: Notification) = notification.read ||
                     (notification.at?.let { time -> seenAt?.let { !time.isAfter(it) } } == true)
                 val newest = vm.items.mapNotNull { it.at }.maxOrNull()
-                val hasUnread = vm.items.any { it.at != null && !isRead(it) }
                 // People you've just blocked or muted leave the list straight away.
                 val relations = Graph.store.moderation.collectAsState().value.relations
                 val groups = remember(vm.items, seenAt, relations) {
@@ -800,33 +802,31 @@ fun NotificationsScreen(nav: Nav, onSignIn: () -> Unit) {
                 }
                 androidx.compose.runtime.key(owner, selected) {
                     val listState = rememberLazyListState()
-                    LaunchedEffect(vm, unread) {
-                        // The badge knows of more than this list shows: fetch them, unless you're reading further down.
+                    LaunchedEffect(vm, unread, vm.loading, vm.refreshing, vm.items, online) {
+                        if (selected != NotificationFilter.All || vm.loading || vm.refreshing || vm.error != null || !online) return@LaunchedEffect
+                        val new = vm.items.count { n -> !isRead(n) && marked?.let { n.at?.isAfter(it) } != false }
+                        if (unread == 0 && new == 0) return@LaunchedEffect
+                        // The badge knows of more than this list shows: fetch them, once you're back at the top.
                         // (The offline note is the first item and usually takes no space.)
-                        if (selected == NotificationFilter.All && !vm.loading && listState.isAtTop(leading = 1) &&
-                            unread > vm.items.count { !isRead(it) }) vm.refresh()
+                        if (unread > new && fetchedFor != unread) {
+                            androidx.compose.runtime.snapshotFlow { listState.isAtTop(leading = 1) }.first { it }
+                            fetchedFor = unread
+                            vm.refresh()
+                            return@LaunchedEffect
+                        }
+                        // You're looking at them, so they're read, as in Bluesky's own app. Up to now rather than up
+                        // to the newest one here: Bluesky also counts some it doesn't list, such as from deleted accounts.
+                        val now = maxOf(java.time.Instant.now(), newest ?: java.time.Instant.EPOCH)
+                        try {
+                            Graph.atp.markNotificationsRead(now, owner)
+                            marked = now
+                            fetchedFor = null
+                            NotificationBadge.cleared(owner)
+                            io.github.shoalapps.blobfish.Alerts.clear(context)
+                        } catch (e: CancellationException) { throw e } catch (_: Exception) { /* The number stays, and the next check tries again. */ }
                     }
                     PagedList(vm, empty = "No notifications in this view", state = listState, tab = "notifications", rows = {
                         items(groups) { NotificationGroupRow(it, nav) }
-                    }, header = {
-                        if (selected == NotificationFilter.All && newest != null && hasUnread) item {
-                            TextButton(enabled = online && !saving, onClick = {
-                                saving = true
-                                scope.launch {
-                                    try {
-                                        Graph.atp.markNotificationsRead(newest, owner)
-                                        NotificationBadge.markedRead(owner, newest)
-                                        io.github.shoalapps.blobfish.Alerts.clear(context)
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (e: Exception) {
-                                        toast(context, friendly(e))
-                                    } finally {
-                                        saving = false
-                                    }
-                                }
-                            }) { Text(if (saving) "Marking as read…" else "Mark all as read") }
-                        }
                     }) {}
                 }
             }

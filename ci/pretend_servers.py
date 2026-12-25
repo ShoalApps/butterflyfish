@@ -49,6 +49,7 @@ def with_video(base):
     return post(4, "A post with a video", embed={"$type": "app.bsky.embed.video#view", "cid": "video", "playlist": base + "/clip.m3u8", "aspectRatio": {"width": 16, "height": 9}})
 
 
+notices_seen = []  # when the app said it had looked; one of the two it counts is never listed
 lemmy_read = set()  # replies the app has marked as read
 lemmy_replies = {31: "A pretend answer to you"}  # the test adds another later
 
@@ -192,15 +193,17 @@ class Handler(BaseHTTPRequestHandler):
                 return None
         elif authorization != "Bearer password-token":
             return self.answer({"error": "AuthMissing", "message": "Authentication Required"}, 401)
+        if name == "app.bsky.notification.updateSeen" and body["seenAt"] > NOW:
+            notices_seen.append(body["seenAt"])
         return self.answer({
             "app.bsky.feed.getTimeline": {"feed": [{"post": FIRST}, {"post": QUOTE}, {"post": with_video(base)}]},
             "app.bsky.feed.getPostThread": {"thread": {"$type": "app.bsky.feed.defs#threadViewPost", "post": FIRST, "replies": [
                 {"$type": "app.bsky.feed.defs#threadViewPost", "post": post(3, "A reply in the thread"), "replies": []}]}},
             "app.bsky.actor.getPreferences": {"preferences": []},
             "app.bsky.actor.getProfile": {**TESTER, "description": "A pretend profile", "followersCount": 1, "followsCount": 2, "postsCount": 3, "viewer": {}, "labels": []},
-            "app.bsky.notification.getUnreadCount": {"count": 1},
+            "app.bsky.notification.getUnreadCount": {"count": 0 if notices_seen else 2},
             "app.bsky.notification.listNotifications": {"notifications": [
-                {"uri": "at://did:plc:friend/app.bsky.graph.follow/1", "cid": "n1", "author": FRIEND, "reason": "follow", "record": {"$type": "app.bsky.graph.follow", "createdAt": NOW}, "isRead": False, "indexedAt": NOW, "labels": []}]},
+                {"uri": "at://did:plc:friend/app.bsky.graph.follow/1", "cid": "n1", "author": FRIEND, "reason": "follow", "record": {"$type": "app.bsky.graph.follow", "createdAt": NOW}, "isRead": bool(notices_seen), "indexedAt": NOW, "labels": []}]},
             "com.atproto.repo.createRecord": {"uri": "at://did:plc:tester/record/1", "cid": "new", "validationStatus": "valid"},
             "com.atproto.repo.putRecord": {"uri": "at://did:plc:tester/record/1", "cid": "new", "validationStatus": "valid"},
             "app.bsky.feed.getAuthorFeed": {"feed": [{"post": FIRST}]},
