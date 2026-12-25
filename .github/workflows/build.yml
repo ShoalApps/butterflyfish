@@ -48,6 +48,31 @@ jobs:
           SHOAL_KEY_ALIAS: ${{ secrets.SHOAL_KEY_ALIAS }}
         run: ./gradlew assembleRelease testDebugUnitTest --stacktrace
 
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ./gradlew --stop
+      # Android 13: the newest whose list of trusted certificates a test can add to.
+      - name: Run the release build on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: python3 ci/smoke.py app/build/outputs/apk/release/app-release.apk
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-test
+          path: shots
+          if-no-files-found: ignore
+
       - name: Publish release
         # The other two are the same file, for installed copies from before each rename: they look for
         # their update by the name they were built with.

@@ -441,6 +441,8 @@ class SearchVm : ViewModel() {
     var loading by mutableStateOf(false); private set
     var peopleLoading by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null); private set
+    /** Set when only signing in would help. */
+    var signInNeeded by mutableStateOf(false); private set
     var peopleError by mutableStateOf<String?>(null); private set
     var searched by mutableStateOf(false); private set
 
@@ -552,6 +554,7 @@ class SearchVm : ViewModel() {
         postCursor = null
         filterParameters = filters.parameters()
         error = null
+        signInNeeded = false
         loadingMore = false
         loading = true
         requestPosts(null)
@@ -580,9 +583,11 @@ class SearchVm : ViewModel() {
             } catch (e: Exception) {
                 ensureActive()
                 if (cursor != null) pageError = friendly(e)
-                else error = if (e is AtpException && e.status == 401 && Graph.store.session.value == null) {
-                    "Sign in to search posts. People search works signed out."
-                } else friendly(e)
+                else {
+                    // Bluesky lets only accounts search posts, and says no in either of these ways.
+                    signInNeeded = e is AtpException && (e.status == 401 || e.status == 403) && Graph.store.session.value == null
+                    error = if (signInNeeded) "Sign in to search posts. People search works signed out." else friendly(e)
+                }
             }
             loading = false
             loadingMore = false
@@ -672,7 +677,7 @@ fun SearchScreen(nav: Nav, onBack: () -> Unit, initial: String? = null, vm: Sear
             if (tab == 0 && vm.searched) item { PostSearchChips(vm) }
             when {
                 (if (tab == 0) vm.loading else vm.peopleLoading) -> item { CenterLoading() }
-                tab == 0 && vm.error != null -> item { Message(vm.error!!, "Try again", vm::refreshPosts) }
+                tab == 0 && vm.error != null -> item { if (vm.signInNeeded) Message(vm.error!!, "Search people") { tab = 1 } else Message(vm.error!!, "Try again", vm::refreshPosts) }
                 tab == 1 && vm.peopleError != null && vm.peopleCursor == null -> item { Message(vm.peopleError!!, "Try again", vm::refreshPeople) }
                 vm.searched && tab == 0 && posts.isEmpty() -> item { Message(when {
                     scanningFilteredPages && online && vm.postCursor != null && vm.pageError == null -> "Looking for NSFW posts…"
@@ -708,7 +713,7 @@ fun PersonRow(a: Author, onClick: () -> Unit) {
         Avatar(a.avatar, 44.dp)
         Column(Modifier.padding(start = 12.dp)) {
             Text(a.name, localise = false, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            Text("@${a.handle}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (a.named) Text("@${a.handle}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -1630,11 +1635,6 @@ fun SettingsScreen(onBack: () -> Unit, onSignIn: () -> Unit, onModeration: () ->
                     heartIcon = Icons.Rounded.Favorite,
                 ) { openLink(context, "https://liberapay.com/ShoalApps") }
             }
-            item(key = "compatibility") {
-                androidx.compose.material3.FilledTonalButton(onClick = { compatibility = true }, modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                    Column { Text("Staying up to date"); Text("Bluesky schemas, X changes and features still to add", style = MaterialTheme.typography.bodySmall) }
-                }
-            }
             if (s.service == "x") item(key = "x-identity") { XAccountIdentity() }
             group("Account") {
                 if (s.service == "x") {
@@ -1715,9 +1715,10 @@ fun SettingsScreen(onBack: () -> Unit, onSignIn: () -> Unit, onModeration: () ->
                             Text("Post text size", style = MaterialTheme.typography.bodyLarge)
                             Text("On top of Android's own font size", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
                             val sizes = listOf("Small", "Default", "Large", "Extra large")
-                            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                            // Chips rather than one row of buttons: four names don't fit side by side in every language.
+                            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 sizes.forEachIndexed { i, l ->
-                                    SegmentedButton(selected = s.postTextSize == i, onClick = { store.updateSettings { it.copy(postTextSize = i) } }, shape = SegmentedButtonDefaults.itemShape(i, sizes.size)) { Text(l) }
+                                    androidx.compose.material3.FilterChip(selected = s.postTextSize == i, onClick = { store.updateSettings { it.copy(postTextSize = i) } }, label = { Text(l) })
                                 }
                             }
                             Spacer(Modifier.height(12.dp))
@@ -1753,6 +1754,7 @@ fun SettingsScreen(onBack: () -> Unit, onSignIn: () -> Unit, onModeration: () ->
             group("About") {
                 row { sh -> Link("What's new", "Changes in this version", sh) { io.github.shoalapps.blobfish.WhatsNew.open() } }
                 if (io.github.shoalapps.blobfish.Telemetry.available) row { sh -> Toggle("Send error reports", "Anonymous crash and error reports help fix bugs. Never your accounts or history.", io.github.shoalapps.blobfish.Telemetry.enabled, sh) { v -> io.github.shoalapps.blobfish.Telemetry.setEnabled(context, v) } }
+                row { sh -> Link("Staying up to date", "For developers: what Bluesky and X have changed, and features still to add", sh) { compatibility = true } }
                 row { sh -> Link("Privacy policy", "What CuttleFeed sends, and to whom", sh) { openLink(context, io.github.shoalapps.blobfish.Addresses.site + "/privacy.html") } }
                 row { sh -> Link("Legal", "Licences, trademarks and notices", sh) { openLink(context, io.github.shoalapps.blobfish.Addresses.site + "/legal.html") } }
                 row { sh -> Link("Source code", "github.com/${io.github.shoalapps.blobfish.Addresses.OWNER}/butterflyfish", sh) { openLink(context, io.github.shoalapps.blobfish.Addresses.REPO) } }

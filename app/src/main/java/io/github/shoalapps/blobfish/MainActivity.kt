@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
@@ -306,7 +307,7 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
                     }
                 },
             ) { pad ->
-                NavHost(navController, startDestination = "home", modifier = Modifier.padding(bottom = pad.calculateBottomPadding())) {
+                NavHost(navController, startDestination = "home", modifier = Modifier.padding(bottom = pad.calculateBottomPadding()).consumeWindowInsets(androidx.compose.foundation.layout.PaddingValues(bottom = pad.calculateBottomPadding()))) {
                     composable("home") { HomeScreen(nav, onSearch = { navController.goTab("search") }, onCompose = { replyTo = null; composing = true }, onDrafts = { navController.navigate("drafts") }, onFeeds = { navController.navigate("feeds") }) }
                     composable("feeds") { io.github.shoalapps.blobfish.ui.FeedsScreen(nav, onBack = { navController.popBackStack() }, onSignIn = { navController.navigate("signin") }) }
                     composable("feeds?open={open}") { e -> io.github.shoalapps.blobfish.ui.FeedsScreen(nav, onBack = { navController.popBackStack() }, onSignIn = { navController.navigate("signin") }, open = e.arguments?.getString("open")) }
@@ -328,7 +329,8 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
                     composable("you") { YouScreen(nav, onSignIn = { navController.navigate("signin") }, onSettings = { navController.navigate("settings") }, onAccounts = { switching = true }, onSaved = { navController.navigate("saved") }) }
                     composable("post/{uri}") { e -> ThreadScreen(Uri.decode(e.arguments?.getString("uri").orEmpty()), nav, onBack = { navController.popBackStack() }) }
                     composable("profile/{actor}") { e -> ProfileScreen(Uri.decode(e.arguments?.getString("actor").orEmpty()), nav, onBack = { navController.popBackStack() }) }
-                    composable("signin") { SignInScreen(onDone = { navController.popBackStack() }, onBack = { navController.popBackStack() }) }
+                    // Signing in can be noticed twice; only the first may close a screen, or Home would go too and leave nothing.
+                    composable("signin") { SignInScreen(onDone = { navController.popBackStack("signin", inclusive = true) }, onBack = { navController.popBackStack() }) }
                     composable("settings") { SettingsScreen(onBack = { navController.popBackStack() }, onSignIn = { navController.navigate("signin") }, onModeration = { navController.navigate("moderation") }) }
                     composable("moderation") { ModerationScreen(onBack = { navController.popBackStack() }) }
                     composable("people/{kind}/{actor}") { e -> io.github.shoalapps.blobfish.ui.PeopleScreen(e.arguments?.getString("kind").orEmpty(), Uri.decode(e.arguments?.getString("actor").orEmpty()), nav, onBack = { navController.popBackStack() }) }

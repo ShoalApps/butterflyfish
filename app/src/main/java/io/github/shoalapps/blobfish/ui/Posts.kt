@@ -283,15 +283,9 @@ fun PostCard(
             Avatar(post.author.avatar, if (big) 48.dp else 40.dp, Modifier.clickable { nav.profile(post.author.did) })
             Column(Modifier.padding(start = 12.dp).weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(post.author.name, localise = false, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text(post.author.name, localise = false, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(2f, fill = false))
                     VerifiedBadge(post.author, 15.dp)
-                    Text(
-                        " @${post.author.handle} · ${shortAgo(post.createdAt)}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    HandleAndTime(post.author, post.createdAt, MaterialTheme.typography.bodyMedium)
                 }
                 replyTo?.let {
                     // Bluesky's reply line: a small arrow and the name, under the author's name.
@@ -389,7 +383,7 @@ fun AnchorPost(post: Post, nav: Nav, lineAbove: Boolean) {
                     Text(post.author.name, localise = false, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     VerifiedBadge(post.author, 16.dp)
                 }
-                Text("@${post.author.handle}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                if (post.author.named) Text("@${post.author.handle}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
         }
         if (decision is Moderation.Decision.Warn && !revealed) {
@@ -487,9 +481,9 @@ fun QuoteCard(q: Post, nav: Nav, modifier: Modifier = Modifier) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Avatar(q.author.avatar, 20.dp)
-                Text(q.author.name, localise = false, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp), maxLines = 1)
+                Text(q.author.name, localise = false, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp).weight(2f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 VerifiedBadge(q.author, 13.dp)
-                Text(" @${q.author.handle} · ${shortAgo(q.createdAt)}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                HandleAndTime(q.author, q.createdAt, MaterialTheme.typography.labelLarge)
             }
             Spacer(Modifier.height(4.dp))
             if (quoteDecision is Moderation.Decision.Warn) Text("Content warning: ${quoteDecision.reason}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -799,9 +793,17 @@ fun CenterLoading(modifier: Modifier = Modifier) {
 @Composable
 fun Message(text: String, action: String? = null, onAction: () -> Unit = {}) {
     Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         if (action != null) androidx.compose.material3.FilledTonalButton(onClick = onAction, modifier = Modifier.padding(top = 12.dp)) { Text(action) }
     }
+}
+
+/** After a name: the handle, which gives way first when there's no room, then how long ago, which never does. */
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.HandleAndTime(author: Author, at: java.time.Instant?, style: androidx.compose.ui.text.TextStyle) {
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    if (author.named) Text(" @${author.handle}", localise = false, style = style, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+    Text(" · ${shortAgo(at)}", localise = false, style = style, color = quiet, maxLines = 1)
 }
 
 /** Keep the usable parts visible and provide an escape hatch for unsupported Bluesky data. */

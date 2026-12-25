@@ -53,6 +53,8 @@ data class Author(
     val mutedByList: Boolean = false,
 ) {
     val name get() = displayName?.takeIf { it.isNotBlank() } ?: handle
+    /** False when [name] is already the handle, so it isn't shown twice. */
+    val named get() = !displayName.isNullOrBlank()
 }
 
 @kotlinx.serialization.Serializable

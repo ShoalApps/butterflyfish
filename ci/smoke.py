@@ -1,0 +1,292 @@
+#!/usr/bin/env python3
+"""
+Runs the app on an Android emulator the way it's released, with unused code taken out, and fails if
+something that should work doesn't: both ways of signing in, reading, liking, RSS and Lemmy. It talks
+to ci/pretend_servers.py, so no account is needed and nothing depends on anyone's server being up.
+Usage: python3 ci/smoke.py app-release.apk
+"""
+import os
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+import pretend_servers
+
+PKG = "io.github.shoalapps.blobfish"
+HOST = "10.0.2.2:8443"  # this computer, as the emulator sees it
+OUT = "shots"
+CERTS = "/system/etc/security/cacerts"
+POPUPS = [("Let's dive in", None), ("No thanks", None), ("Dismiss", "A new version of CuttleFeed is ready")]
+shots = 0
+
+
+def sh(*cmd, timeout=90, ok=False):
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    if ok and r.returncode:
+        raise SystemExit(f"{' '.join(cmd)} failed: {r.stdout}{r.stderr}")
+    return r.stdout + r.stderr
+
+
+def adb(command, **kw):
+    return sh("adb", "shell", command, **kw)
+
+
+def nodes():
+    """Everything on screen that has words: (words, middle x, middle y)."""
+    adb("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml")
+    try:
+        root = ET.fromstring(subprocess.run(["adb", "exec-out", "cat", "/sdcard/ui.xml"], capture_output=True, timeout=60).stdout)
+    except ET.ParseError:
+        return []
+    found = []
+    for n in root.iter("node"):
+        x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", n.get("bounds", "[0,0][0,0]")))
+        for words in (n.get("text"), n.get("content-desc")):
+            if words:
+                found.append((words, (x1 + x2) // 2, (y1 + y2) // 2))
+    return found
+
+
+def shot(name):
+    global shots
+    shots += 1
+    with open(f"{OUT}/{shots:02d}-{name}.png", "wb") as f:
+        subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, timeout=60)
+
+
+def crashed():
+    return "FATAL EXCEPTION" in sh("adb", "logcat", "-d", "-b", "crash")
+
+
+class Failed(Exception):
+    pass
+
+
+def fail(why):
+    shot("failed")
+    print(f"\nFAILED: {why}\nOn screen: {[n[0] for n in nodes()]}")
+    print("Last requests:", [(m, p) for m, p, _ in pretend_servers.seen[-25:]])
+    print(sh("adb", "logcat", "-d", "-b", "crash")[-6000:])
+    raise Failed(why)
+
+
+def see(words, exact=False, seconds=30, scroll=False):
+    """Waits for words to be on screen and returns where they are."""
+    end = time.time() + seconds
+    while time.time() < end:
+        screen = nodes()
+        # What's new, the question about error reports and, as a pull request's build is numbered lower
+        # than the latest release, the offer to update. Each comes up in its own time, over anything.
+        shown = {n[0] for n in screen}
+        button = next((b for b, title in POPUPS if b in shown and (title is None or title in shown)), None)
+        if button:
+            _, x, y = next(n for n in screen if n[0] == button)
+            adb(f"input tap {x} {y}")
+            time.sleep(1.5)
+            continue
+        for n in screen:
+            if n[0] == words if exact else words.lower() in n[0].lower():
+                print(f"ok: {words}", flush=True)
+                return n
+        if crashed():
+            fail(f"the app crashed before '{words}' showed")
+        if scroll:
+            adb("input swipe 540 1300 540 600 300")
+        time.sleep(1)
+    fail(f"'{words}' never showed")
+
+
+def tap(words, exact=True, **kw):
+    _, x, y = see(words, exact, **kw)
+    adb(f"input tap {x} {y}")
+    time.sleep(1.5)
+
+
+def write(field, text):
+    tap(field)
+    adb(f"input text '{text}'")
+    time.sleep(1)
+
+
+def asked(what, test, seconds=20):
+    """Waits for the app to have asked a server for something."""
+    end = time.time() + seconds
+    while time.time() < end:
+        if any(test(m, p, b) for m, p, b in list(pretend_servers.seen)):
+            print(f"ok: {what}", flush=True)
+            return
+        time.sleep(1)
+    fail(f"the app never sent: {what}")
+
+
+def launch(link=None):
+    adb(f"am start -W -n {PKG}/.MainActivity" + (f" -a android.intent.action.VIEW -d '{link}'" if link else ""))
+    time.sleep(3)
+
+
+def trust_this_computer():
+    """Makes a certificate for the pretend servers and has the emulator trust it."""
+    sh("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-keyout", "/tmp/smoke.key", "-out", "/tmp/smoke.pem",
+       "-subj", "/CN=CuttleFeed smoke test", "-addext", "subjectAltName=IP:10.0.2.2", ok=True)
+    name = sh("openssl", "x509", "-subject_hash_old", "-noout", "-in", "/tmp/smoke.pem", ok=True).split()[0] + ".0"
+    sh("adb", "root")
+    sh("adb", "wait-for-device")
+    time.sleep(2)
+    sh("adb", "push", "/tmp/smoke.pem", f"/data/local/tmp/{name}", ok=True)
+    # The system folder can't be written to, so a copy with one more certificate goes on top of it.
+    print(adb(f"mkdir -p /data/local/tmp/certs && cp {CERTS}/* /data/local/tmp/certs/ && mount -t tmpfs tmpfs {CERTS} && "
+              f"cp /data/local/tmp/certs/* /data/local/tmp/{name} {CERTS}/ && chmod 644 {CERTS}/* && chcon u:object_r:system_file:s0 {CERTS} {CERTS}/* && ls {CERTS} | wc -l", ok=True))
+
+
+def choose_server():
+    launch("blobfish://signin")
+    see("Sign in with Bluesky")
+    tap("Hosting provider", exact=False)
+    tap("Custom")
+    write("Address", HOST)
+    tap("Save")
+    see(HOST)
+
+
+def signed_in():
+    """Home and notifications for an account, still there after the app is closed and opened again."""
+    launch()
+    see("Hello from the pretend server")
+    adb(f"am force-stop {PKG}")
+    launch()
+    see("Hello from the pretend server")
+    see("A post with a quote inside")
+
+
+def app_password():
+    see("Home", exact=True)
+    shot("home")
+    choose_server()
+    write("Your handle (optional)", "tester")
+    tap("Use an app password instead", scroll=True)
+    adb("input swipe 540 1300 540 500 300")
+    write("App password", "wrong")
+    tap("Sign in with app password", scroll=True)
+    see("Invalid identifier or password", scroll=False)
+    adb("input swipe 540 1300 540 500 300")
+    # The field shows dots now, so its label is what's left to find it by.
+    tap("App password", exact=True)
+    adb("input keyevent KEYCODE_MOVE_END; input keyevent 67 67 67 67 67; input text app-pass")
+    tap("Sign in with app password", scroll=True)
+    signed_in()
+    shot("timeline")
+    tap("Like", exact=False)
+    asked("a like", lambda m, p, b: p.endswith("putRecord") and b.get("collection") == "app.bsky.feed.like")
+    tap("Hello from the pretend server")
+    see("A reply in the thread")
+    shot("thread")
+    launch("blobfish://notifications")
+    see("Fran Friend")
+    shot("notifications")
+    launch("blobfish://you")
+    see("A pretend profile")
+    tap("Settings")
+    see("Signed in as @tester.test")
+    shot("settings")
+
+
+def own_page():
+    choose_server()
+    tap("Continue to Bluesky", scroll=True)
+    asked("a proved sign-in request", lambda m, p, b: p == "/par" and b.get("code_challenge_method") == "S256")
+    time.sleep(3)
+    # The page itself would open in a browser; this is it sending you back.
+    launch(f"io.github.shoalapps:/oauth/blobfish?state={pretend_servers.oauth['state']}&iss=https%3A%2F%2F{HOST}&code=good")
+    asked("a proved token request", lambda m, p, b: p == "/token" and b.get("code") == "good")
+    signed_in()
+    shot("timeline-oauth")
+
+
+def rss():
+    adb(f"am force-stop {PKG}")
+    launch()
+    tap("Feeds")
+    tap("RSS")
+    write("Website or feed address", f"{HOST}/feed.xml")
+    tap("Add feed")
+    see("Pretend News")
+    shot("rss-feeds")
+
+
+def lemmy():
+    adb(f"am force-stop {PKG}")
+    launch()
+    tap("Feeds")
+    tap("Lemmy")
+    tap("Choose a server")
+    tap("Address")
+    adb("input keyevent KEYCODE_MOVE_END; input keyevent " + "67 " * 20 + f"; input text {HOST}")
+    tap("Use this server")
+    see("without an account")
+    tap("Sign in")
+    write("Username or email", "lemtester")
+    write("Password", "lemmy-pass")
+    tap("Sign in")
+    see("Signed in as lemtester")
+    shot("lemmy-server")
+
+
+def one_home():
+    adb(f"am force-stop {PKG}")
+    launch()
+    tap("All")
+    for words in ("Hello from the pretend server", "The first article", "A pretend Lemmy post"):
+        see(words, scroll=words != "Hello from the pretend server")
+    shot("all")
+    adb(f"am force-stop {PKG}")
+    launch()
+    # The chip, not the label on a card.
+    tap("Lemmy")
+    tap("A pretend Lemmy post")
+    see("A pretend comment")
+    tap("Upvote")
+    asked("a Lemmy vote", lambda m, p, b: p.endswith("post/like") and b.get("score") == 1)
+    shot("lemmy-post")
+    adb(f"am force-stop {PKG}")
+    launch()
+    tap("RSS")
+    tap("The first article")
+    see("Words inside the")
+    shot("article")
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    trust_this_computer()
+    pretend_servers.start(8443, "/tmp/smoke.pem", "/tmp/smoke.key")
+    print(sh("adb", "install", "-r", "-g", sys.argv[1], timeout=240, ok=True))
+    adb("settings put secure show_ime_with_hard_keyboard 0")
+    adb("svc power stayon true")
+    failures = []
+    # The first two start afresh; the rest carry on from there. One that fails doesn't stop the others.
+    for name, walk, afresh in (("Bluesky with an app password", app_password, True), ("Bluesky's own sign-in page", own_page, True),
+                               ("RSS", rss, False), ("Lemmy", lemmy, False), ("Everything on one Home", one_home, False)):
+        print(f"== {name}", flush=True)
+        sh("adb", "logcat", "-b", "crash", "-c")
+        try:
+            if afresh:
+                adb(f"pm clear {PKG}")
+                pretend_servers.seen.clear()
+                launch()
+                see("Feeds", exact=True)
+            walk()
+            if crashed():
+                fail("something crashed along the way")
+        except Failed as e:
+            failures.append(f"{name}: {e}")
+    if pretend_servers.problems:
+        failures.append(f"requests a real server would refuse: {pretend_servers.problems}")
+    if failures:
+        raise SystemExit("\nNot working:\n" + "\n".join(failures))
+    print("\nEverything worked.")
+
+
+if __name__ == "__main__":
+    main()

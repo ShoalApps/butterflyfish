@@ -279,7 +279,10 @@ private fun DiscoverFeeds(nav: Nav, onSignIn: () -> Unit) {
     }
     val asked = query
     val vm = viewModel(key = "discover-feeds-$owner-${settings.appView}-$asked") {
-        PagedVm<FeedInfo> { cursor -> Graph.atp.discoverFeeds(asked, cursor) }
+        PagedVm<FeedInfo> { cursor ->
+            // Signed out, feeds made for each person have nothing to show, so they come last.
+            Graph.atp.discoverFeeds(asked, cursor).let { p -> if (owner == null) p.copy(items = p.items.sortedBy { it.personal }) else p }
+        }
     }
     Column {
         OutlinedTextField(
