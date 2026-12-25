@@ -14,13 +14,14 @@ import io.github.shoalapps.blobfish.data.LemmyWatch
 import io.github.shoalapps.blobfish.data.NotificationGroup
 import io.github.shoalapps.blobfish.data.NotificationRules
 import io.github.shoalapps.blobfish.data.NotificationWatch
+import io.github.shoalapps.blobfish.data.RssArticle
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.concurrent.TimeUnit
 
 /**
- * Android notifications for what's new on Bluesky and Lemmy, if you turn them on. There's no push
+ * Android notifications for what's new on Bluesky, Lemmy and RSS feeds, if you turn them on. There's no push
  * service involved: every so often the phone asks each of them itself, for the account in use only.
  */
 object Alerts {
@@ -28,8 +29,10 @@ object Alerts {
     private const val CHANNEL = "bluesky-notifications"
     private const val BUNDLE = "bluesky"
     private const val LEMMY_CHANNEL = "lemmy-notifications"
-    /** Also starts the tag of each of Lemmy's notifications, to tell them from Bluesky's. */
+    /** This and the next also start the tag of each notification, to tell them from Bluesky's. */
     private const val LEMMY_BUNDLE = "lemmy"
+    private const val RSS_CHANNEL = "rss-articles"
+    private const val RSS_BUNDLE = "rss"
     private const val MOST_AT_ONCE = 6
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -47,15 +50,31 @@ object Alerts {
 
     fun turnOff(context: Context) {
         Graph.store.updateSettings { it.copy(systemNotifications = false) }
-        androidx.work.WorkManager.getInstance(context).cancelUniqueWork(WORK)
+        if (!rssOn(context)) androidx.work.WorkManager.getInstance(context).cancelUniqueWork(WORK)
         prefs(context).edit().remove("watch").remove("lemmy-watch").apply()
         clear(context)
         clearLemmy(context)
     }
 
+    /** Whether any feed has its bell on, noted here so it's known without reading the feeds from disk. */
+    private fun rssOn(context: Context) = prefs(context).getBoolean("rss", false)
+
+    /** Turns one feed's bell on or off. Bluesky's and Lemmy's notifications are a setting of their own. */
+    suspend fun setRss(context: Context, url: String, on: Boolean) {
+        Graph.rss.setNotify(url, on)
+        noteRss(context)
+        if (on) schedule(context)
+    }
+
+    private fun noteRss(context: Context) {
+        val any = Graph.rss.state.value.feeds.any { it.notify }
+        prefs(context).edit().putBoolean("rss", any).apply()
+        if (!any && !Graph.store.settings.value.systemNotifications) androidx.work.WorkManager.getInstance(context).cancelUniqueWork(WORK)
+    }
+
     /** Safe to call at every start: a check that's already planned is kept. */
     fun schedule(context: Context) {
-        if (!Graph.store.settings.value.systemNotifications) return
+        if (!Graph.store.settings.value.systemNotifications && !rssOn(context)) return
         // 15 minutes is the most often Android allows.
         val request = androidx.work.PeriodicWorkRequestBuilder<AlertsWorker>(15, TimeUnit.MINUTES)
             .setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build())
@@ -65,20 +84,24 @@ object Alerts {
     }
 
     /** Takes down what's showing from Bluesky: you've opened Notifications, or it belongs to another account now. */
-    fun clear(context: Context) = clear(context, lemmy = false)
+    fun clear(context: Context) = clear(context, null)
 
     /** The same for Lemmy. */
-    fun clearLemmy(context: Context) = clear(context, lemmy = true)
+    fun clearLemmy(context: Context) = clear(context, LEMMY_BUNDLE)
 
-    private fun clear(context: Context, lemmy: Boolean) {
+    /** The same for RSS. */
+    fun clearRss(context: Context) = clear(context, RSS_BUNDLE)
+
+    /** [bundle]: null for Bluesky, whose tags are addresses. */
+    private fun clear(context: Context, bundle: String?) {
         val manager = context.getSystemService(android.app.NotificationManager::class.java)
         // Asking for the list can fail on some phones; then they stay until you swipe them away.
-        runCatching { manager.activeNotifications.filter { (it.tag?.startsWith(LEMMY_BUNDLE) == true) == lemmy }.forEach { manager.cancel(it.tag, it.id) } }
+        runCatching { manager.activeNotifications.filter { n -> listOf(LEMMY_BUNDLE, RSS_BUNDLE).firstOrNull { n.tag?.startsWith("$it-") == true } == bundle }.forEach { manager.cancel(it.tag, it.id) } }
     }
 
     /** Asks each in turn. One that can't be reached doesn't hold up the other. */
     suspend fun check(context: Context) {
-        for (ask in listOf(::checkBluesky, ::checkLemmy)) {
+        for (ask in listOf(::checkBluesky, ::checkLemmy, ::checkRss)) {
             try {
                 ask(context)
             } catch (e: CancellationException) {
@@ -86,6 +109,35 @@ object Alerts {
             } catch (_: Exception) {
                 // No signal, or it's busy. Nothing was noted, so the next check picks it up.
             }
+        }
+    }
+
+    private suspend fun checkRss(context: Context) {
+        if (!rssOn(context) || !allowed(context) || !Graph.offline.allowed()) return
+        Graph.rss.load()
+        // A feed you've removed may have been the last with its bell on.
+        noteRss(context)
+        val recent = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(3)
+        // Websites sometimes list old articles again as if they were new.
+        val articles = Graph.rss.refresh(which = { it.notify }).filter { it.at > recent }.sortedByDescending { it.at }
+        if (articles.isNotEmpty()) showRss(context, articles)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun showRss(context: Context, articles: List<RssArticle>) {
+        val manager = NotificationManagerCompat.from(context)
+        manager.createNotificationChannel(
+            NotificationChannel(RSS_CHANNEL, AppLanguage.translate("New articles"), android.app.NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        runCatching {
+            articles.take(MOST_AT_ONCE).forEach { a ->
+                val notification = builder(context, RSS_CHANNEL, RSS_BUNDLE, "blobfish://article?key=${Uri.encode(a.key)}", a.title)
+                    .setSubText(Graph.rss.state.value.feed(a.feed)?.title).setWhen(a.at).setShowWhen(true)
+                if (a.summary.isNotBlank()) notification.setContentText(a.summary).setStyle(NotificationCompat.BigTextStyle().bigText(a.summary))
+                manager.notify("$RSS_BUNDLE-${a.key}", 1, notification.build())
+            }
+            val summary = AppLanguage.translate(if (articles.size == 1) "1 new article" else "${articles.size} new articles")
+            manager.notify("$RSS_BUNDLE-summary", 0, builder(context, RSS_CHANNEL, RSS_BUNDLE, "blobfish://rss", summary).setGroupSummary(true).build())
         }
     }
 

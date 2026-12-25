@@ -67,9 +67,13 @@ def lemmy_post(vote=0):
     }
 
 
-FEED = f"""<?xml version="1.0" encoding="utf-8"?><rss version="2.0"><channel><title>Pretend News</title><link>https://example.com/</link>
-<item><guid>one</guid><title>The first article</title><pubDate>{time.strftime('%a, %d %b %Y %H:%M:%S GMT', time.gmtime())}</pubDate>
-<description>&lt;p&gt;Words inside the &lt;b&gt;article&lt;/b&gt;&lt;/p&gt;</description></item></channel></rss>"""
+ARTICLES = ["The first article"]  # the test adds another later
+
+
+def feed():
+    items = "".join(f"""<item><guid>{a}</guid><title>{a}</title><pubDate>{time.strftime('%a, %d %b %Y %H:%M:%S GMT', time.gmtime())}</pubDate>
+<description>&lt;p&gt;Words inside the &lt;b&gt;article&lt;/b&gt;&lt;/p&gt;</description></item>""" for a in ARTICLES)
+    return f"""<?xml version="1.0" encoding="utf-8"?><rss version="2.0"><channel><title>Pretend News</title><link>https://example.com/</link>{items}</channel></rss>"""
 
 
 def b64(data):
@@ -145,7 +149,7 @@ class Handler(BaseHTTPRequestHandler):
         base = "https://" + self.headers["Host"]
         seen.append((self.command, path, body))
         if path == "/feed.xml":
-            return self.answer(FEED, kind="application/rss+xml")
+            return self.answer(feed(), kind="application/rss+xml")
         if path == "/clip.m3u8":
             return self.answer(PLAYLIST, kind="application/vnd.apple.mpegurl")
         if path == "/clip.ts":

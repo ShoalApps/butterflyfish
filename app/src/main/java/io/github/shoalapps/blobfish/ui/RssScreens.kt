@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
@@ -123,7 +124,11 @@ internal fun RssList(nav: Nav, feed: String? = null, tab: String? = null) {
         try { Graph.rss.refresh(force) } catch (e: CancellationException) { throw e } catch (e: Exception) { toast(context, friendly(e)) } finally { refreshing = false }
         if (force) round++
     }
-    LaunchedEffect(Unit) { refresh(false) }
+    LaunchedEffect(Unit) {
+        // You're looking at them now, so they needn't wait in the notification shade.
+        io.github.shoalapps.blobfish.Alerts.clearRss(context)
+        refresh(false)
+    }
     if (tab != null) OnTabReselected(tab) { if (!list.glideToTop()) refresh(true) }
     // An article you've just read keeps its place until you refresh, rather than vanishing under your finger.
     val seen = remember(show, round, feed) { mutableSetOf<String>() }
@@ -292,6 +297,10 @@ internal fun RssManage(nav: Nav) {
     var several by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
     var editing by remember { mutableStateOf<RssFeed?>(null) }
     var removing by remember { mutableStateOf<RssFeed?>(null) }
+    // The feed whose bell you've just turned on, while Android asks about notifications.
+    var belling by rememberSaveable { mutableStateOf<String?>(null) }
+    fun bell(url: String, on: Boolean) { val app = context.applicationContext; rss(context) { io.github.shoalapps.blobfish.Alerts.setRss(app, url, on) } }
+    val permission = notificationPermission { belling?.let { bell(it, true) }; belling = null }
     LaunchedEffect(Unit) { Graph.rss.load() }
     fun add(address: String) {
         if (busy || address.isBlank()) return
@@ -347,11 +356,16 @@ internal fun RssManage(nav: Nav) {
                         Text(feed.title, localise = false, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         FeedCaption(if (feed.problem) "Couldn't be reached last time" else WebAddress.host(feed.site ?: feed.url))
                     }
+                    if (feed.notify) Icon(Icons.Rounded.NotificationsActive, "Notifications on", Modifier.padding(end = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.primary)
                     if (unread > 0) Text("$unread", localise = false, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     var menu by remember { mutableStateOf(false) }
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More options for ${feed.title}") }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(text = { Text(if (feed.notify) "Stop notifying me" else "Notify me of new articles") }, onClick = {
+                                menu = false
+                                if (feed.notify) bell(feed.url, false) else { belling = feed.url; permission.turnOn() }
+                            })
                             DropdownMenuItem(text = { Text("Rename or move") }, onClick = { menu = false; editing = feed })
                             DropdownMenuItem(text = { Text("Share") }, onClick = { menu = false; shareLink(context, feed.url) })
                             DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; removing = feed })

@@ -243,6 +243,11 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
                         if (id != null && account?.signedIn == true) io.github.shoalapps.blobfish.ui.readLemmyNotice(account, id, mention != null)
                     }
                 }
+                // From a phone notification about new articles: all of them, or one.
+                "rss", "article" -> {
+                    Graph.store.updateSettings { it.copy(homeSource = "rss", service = if (it.service == "x") "bluesky" else it.service) }
+                    pendingRoute = link.getQueryParameter("key")?.let { "article/${Uri.encode(it)}" } ?: "home"
+                }
                 // From Shoal's Accounts screen.
                 "signin" -> { Graph.store.updateSettings { it.copy(service = "bluesky") }; pendingRoute = "signin" }
                 "x" -> Graph.store.updateSettings { it.copy(showX = true, service = "x") }

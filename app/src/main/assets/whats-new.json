@@ -1,5 +1,9 @@
 [
   {
+    "title": "Hear about new articles",
+    "body": "Choose the RSS feeds you don't want to miss: Feeds → RSS → a feed's menu → Notify me of new articles. Your phone checks them itself, about every half hour."
+  },
+  {
     "title": "Phone notifications for Lemmy",
     "body": "Replies to you on Lemmy, and mentions of you, now reach you while the app is closed. Turn on \"Notify me on this phone\" in Settings; if it's on already, there's nothing to do."
   },
