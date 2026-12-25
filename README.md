@@ -15,7 +15,7 @@ that take on your wallpaper's colours.
 - Block, mute and report accounts, mute threads, and see followers you know
 - Unread badge, grouped notifications and optional phone notifications, checked on Bluesky and Lemmy directly
 - RSS, Atom and JSON feeds: add any website, read articles in a clean reader, star them, get phone notifications from the feeds you choose, and import or export your list (OPML)
-- Lemmy: browse communities on any server without an account, or sign in to post, vote, save, subscribe and reply. Replies to you show in Notifications, and Search finds communities
+- Lemmy: browse communities on any server without an account, or sign in to post, vote, save, subscribe and reply, with as many accounts as you like. Replies to you show in Notifications, and Search finds communities
 - One Home for all of it, newest first, or one source at a time
 - A full-screen video player: double-tap to skip, hold for double speed, captions, speed and quality, a small window (picture-in-picture), and the screen stays on while it plays
 - Pitch black theme and a post text size

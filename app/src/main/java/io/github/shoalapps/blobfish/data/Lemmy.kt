@@ -23,6 +23,13 @@ import java.time.Instant
 data class LemmyAccount(val server: String, val name: String = "", val token: String = "") {
     val signedIn get() = token.isNotEmpty()
     val host get() = WebAddress.host(server)
+    fun same(other: LemmyAccount) = server == other.server && name.equals(other.name, true)
+
+    companion object {
+        /** The accounts to keep beside [next], when it takes over from [before]. Only signed-in ones are worth keeping. */
+        fun beside(before: LemmyAccount?, kept: List<LemmyAccount>, next: LemmyAccount?): List<LemmyAccount> =
+            (listOfNotNull(before) + kept).filter { it.signedIn && next?.same(it) != true }.distinctBy { it.server to it.name.lowercase() }
+    }
 }
 
 data class LemmyPerson(val name: String, val display: String, val host: String, val avatar: String?) {

@@ -370,6 +370,28 @@ def lemmy_write():
     see("A pretend comment")
 
 
+def lemmy_accounts():
+    adb(f"am force-stop {PKG}")
+    launch()
+    tap("Feeds")
+    tap("Lemmy")
+    tap("Add another account")
+    tap("Use this server")
+    write("Username or email", "lemother")
+    write("Password", "lemmy-pass")
+    tap("Sign in")
+    see("Signed in as lemother")
+    see("Your other accounts")
+    shot("lemmy-accounts")
+    adb("input keyevent KEYCODE_BACK")
+    tap("lemother@", exact=False)
+    tap("lemtester@", exact=False)
+    tap("Feeds")
+    tap("Lemmy")
+    see("Signed in as lemtester")
+    see("lemother@")
+
+
 def phone_notifications():
     """A Lemmy reply and an RSS article that come in while the app is closed. Last, as it moves the phone's clock."""
     adb(f"am force-stop {PKG}")
@@ -440,6 +462,7 @@ def main():
                                ("RSS", rss, False), ("Lemmy", lemmy, False), ("Everything on one Home", one_home, False),
                                ("Lemmy in Notifications and Search", lemmy_extras, False),
                                ("Writing on Lemmy", lemmy_write, False),
+                               ("Two Lemmy accounts", lemmy_accounts, False),
                                ("Phone notifications", phone_notifications, False)):
         print(f"== {name}", flush=True)
         sh("adb", "logcat", "-b", "crash", "-c")
