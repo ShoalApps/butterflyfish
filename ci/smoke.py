@@ -250,6 +250,19 @@ def video():
     time.sleep(1)
     adb("input swipe 540 900 540 1700 200")
     see("A post with a video")
+    tap("Play video")
+    time.sleep(5)
+    adb("input keyevent KEYCODE_HOME")
+    time.sleep(3)
+    if not re.search(r"[wW]indowingMode=pinned", adb("dumpsys activity activities")):
+        fail("the video didn't shrink to a small window")
+    print("ok: a small window after leaving the app", flush=True)
+    launch()
+    shot("small-window")
+    see("A post with a video")
+    if not re.search(r"[wW]indowingMode=pinned", adb("dumpsys activity activities")):
+        fail("the small window went when the app was opened again")
+    print("ok: the small window stays over the app", flush=True)
 
 
 def rss():
@@ -397,6 +410,8 @@ def main():
     print(sh("adb", "install", "-r", "-g", sys.argv[1], timeout=240, ok=True))
     adb("settings put secure show_ime_with_hard_keyboard 0")
     adb("svc power stayon true")
+    # Android's own hint about leaving full screen, shown once on a new phone, would cover the app.
+    adb("settings put secure immersive_mode_confirmations confirmed")
     failures = []
     # The first two start afresh; the rest carry on from there. One that fails doesn't stop the others.
     for name, walk, afresh in (("Bluesky with an app password", app_password, True), ("Bluesky's own sign-in page", own_page, True),

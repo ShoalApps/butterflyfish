@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.ClosedCaptionDisabled
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Replay10
@@ -55,6 +56,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -77,9 +79,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -115,10 +114,11 @@ private fun clock(ms: Long): String {
 
 /**
  * A video or sound, full screen. Tap for the controls, double-tap a side to skip, hold for double
- * speed, swipe up or down to close. The phone stays awake while it plays, and only then.
+ * speed, swipe up or down to close. The phone stays awake while it plays, and only then. Shown by
+ * [VideoActivity], which [window] stands for.
  */
 @Composable
-internal fun VideoPlayer(media: PlayableMedia, originalUrl: String, close: () -> Unit) {
+internal fun VideoPlayer(media: PlayableMedia, originalUrl: String, window: VideoWindow, close: () -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val player = remember(media) { player(context, media) }
@@ -161,11 +161,12 @@ internal fun VideoPlayer(media: PlayableMedia, originalUrl: String, close: () ->
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !captions).setSelectUndeterminedTextLanguage(true)
             .setPreferredTextLanguage(java.util.Locale.getDefault().language).build()
     }
-    LaunchedEffect(player, controls, state) {
+    val small = window.small
+    LaunchedEffect(player, controls, state, small) {
         while (true) {
             position = player.currentPosition
             length = player.duration.takeIf { it != C.TIME_UNSET } ?: 0
-            if (!controls) break
+            if (!controls || small) break
             delay(500)
         }
     }
@@ -174,6 +175,7 @@ internal fun VideoPlayer(media: PlayableMedia, originalUrl: String, close: () ->
     LaunchedEffect(controls, playing, ended, failed, menu, scrubbing != null, touched) {
         if (controls && playing && !ended && !failed && !menu && scrubbing == null && !media.audio && !touchExploration) { delay(3_500); controls = false }
     }
+    LaunchedEffect(small) { if (small) menu = false else controls = true }
     LaunchedEffect(ended, failed) { if (ended || failed) controls = true }
 
     fun skip(by: Long) {
@@ -192,108 +194,105 @@ internal fun VideoPlayer(media: PlayableMedia, originalUrl: String, close: () ->
     }
 
     val activity = remember(context) { context.activity() }
-    DisposableEffect(activity) {
-        val before = activity?.requestedOrientation
-        onDispose { if (before != null) activity.requestedOrientation = before }
+    // Awake while it plays or loads; once paused, finished or broken, the phone may sleep as usual.
+    val awake = playing && !ended && !failed
+    SideEffect { window.toggle = ::toggle }
+    // Leaving the app shrinks a video that's playing. Sound alone and silent loops just stop.
+    LaunchedEffect(awake) { window.playing(awake && !media.audio && !media.loop, awake) }
+    val view = LocalView.current
+    DisposableEffect(view, awake) {
+        view.keepScreenOn = awake
+        onDispose { view.keepScreenOn = false }
     }
-    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        val view = LocalView.current
-        // Awake while it plays or loads; once paused, finished or broken, the phone may sleep as usual.
-        val awake = playing && !ended && !failed
-        DisposableEffect(view, awake) {
-            view.keepScreenOn = awake
-            onDispose { view.keepScreenOn = false }
+    LaunchedEffect(view, controls) {
+        WindowCompat.getInsetsController(activity?.window ?: return@LaunchedEffect, view).run {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+            if (controls) show(WindowInsetsCompat.Type.systemBars()) else hide(WindowInsetsCompat.Type.systemBars())
         }
-        LaunchedEffect(view, controls) {
-            val window = (view.parent as? DialogWindowProvider)?.window ?: return@LaunchedEffect
-            WindowCompat.getInsetsController(window, view).run {
-                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                isAppearanceLightStatusBars = false
-                isAppearanceLightNavigationBars = false
-                if (controls) show(WindowInsetsCompat.Type.systemBars()) else hide(WindowInsetsCompat.Type.systemBars())
+    }
+    Box(
+        Modifier.fillMaxSize().background(Color.Black).testTag("media-player")
+            .pointerInput(player) {
+                detectTapGestures(
+                    onTap = { controls = !controls },
+                    onDoubleTap = { at ->
+                        when {
+                            at.x < size.width * .35f -> { skip(-SKIP_MS); controls = true }
+                            at.x > size.width * .65f -> { skip(SKIP_MS); controls = true }
+                            else -> toggle()
+                        }
+                    },
+                    onLongPress = { if (player.isPlaying) fast = true },
+                    onPress = { tryAwaitRelease(); fast = false },
+                )
             }
-        }
-        Box(
-            Modifier.fillMaxSize().background(Color.Black).testTag("media-player")
-                .pointerInput(player) {
-                    detectTapGestures(
-                        onTap = { controls = !controls },
-                        onDoubleTap = { at ->
-                            when {
-                                at.x < size.width * .35f -> { skip(-SKIP_MS); controls = true }
-                                at.x > size.width * .65f -> { skip(SKIP_MS); controls = true }
-                                else -> toggle()
-                            }
-                        },
-                        onLongPress = { if (player.isPlaying) fast = true },
-                        onPress = { tryAwaitRelease(); fast = false },
-                    )
+            .pointerInput(player) {
+                detectVerticalDragGestures(
+                    onDragEnd = { if (kotlin.math.abs(drag) > size.height * .15f) close() else drag = 0f },
+                    onDragCancel = { drag = 0f },
+                ) { change, by -> change.consume(); drag += by }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (media.audio) Icon(Icons.Rounded.MusicNote, null, Modifier.padding(bottom = 220.dp).size(96.dp), tint = Color.White.copy(alpha = .6f))
+        AndroidView(
+            factory = { PlayerView(it).apply { useController = false; setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER); this.player = player } },
+            update = { it.player = player }, onRelease = { it.player = null },
+            modifier = Modifier.fillMaxSize().graphicsLayer { translationY = drag }.then(if (media.alt.isBlank()) Modifier else Modifier.semantics { contentDescription = media.alt }),
+        )
+        if (state == Player.STATE_BUFFERING && !failed && (!controls || small)) CircularProgressIndicator(color = Color.White)
+        if (fast) Text("2× speed", color = Color.White, style = MaterialTheme.typography.labelLarge, modifier = Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(16.dp).background(Color.Black.copy(alpha = .6f), CircleShape).padding(horizontal = 14.dp, vertical = 6.dp))
+        AnimatedVisibility(controls && !fast && !small, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .4f)).safeDrawingPadding()) {
+                Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Tool(Icons.Rounded.Close, "Close", close)
+                    Spacer(Modifier.weight(1f))
+                    if (window.canShrink && !media.audio) Tool(Icons.Rounded.PictureInPictureAlt, "Small window") { window.shrink() }
+                    Tool(Icons.AutoMirrored.Rounded.OpenInNew, "Open original post") { player.pause(); window.playing(shrinks = false, playing = false); openOriginalMedia(context, originalUrl) }
                 }
-                .pointerInput(player) {
-                    detectVerticalDragGestures(
-                        onDragEnd = { if (kotlin.math.abs(drag) > size.height * .15f) close() else drag = 0f },
-                        onDragCancel = { drag = 0f },
-                    ) { change, by -> change.consume(); drag += by }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            if (media.audio) Icon(Icons.Rounded.MusicNote, null, Modifier.padding(bottom = 220.dp).size(96.dp), tint = Color.White.copy(alpha = .6f))
-            AndroidView(
-                factory = { PlayerView(it).apply { useController = false; setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER); this.player = player } },
-                update = { it.player = player }, onRelease = { it.player = null },
-                modifier = Modifier.fillMaxSize().graphicsLayer { translationY = drag }.then(if (media.alt.isBlank()) Modifier else Modifier.semantics { contentDescription = media.alt }),
-            )
-            if (state == Player.STATE_BUFFERING && !failed && !controls) CircularProgressIndicator(color = Color.White)
-            if (fast) Text("2× speed", color = Color.White, style = MaterialTheme.typography.labelLarge, modifier = Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(16.dp).background(Color.Black.copy(alpha = .6f), CircleShape).padding(horizontal = 14.dp, vertical = 6.dp))
-            AnimatedVisibility(controls && !fast, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .4f)).safeDrawingPadding()) {
-                    Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Tool(Icons.Rounded.Close, "Close", close)
+                if (failed) Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("This stream could not be played. Try again or open the original post.", color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    FilledTonalButton(onClick = ::toggle, modifier = Modifier.padding(top = 16.dp)) { Text("Try again") }
+                } else Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { skip(-SKIP_MS) }, modifier = Modifier.size(56.dp)) { Icon(Icons.Rounded.Replay10, "Back 10 seconds", Modifier.size(36.dp), tint = Color.White) }
+                    Box(contentAlignment = Alignment.Center) {
+                        FilledIconButton(onClick = ::toggle, modifier = Modifier.size(72.dp)) {
+                            Icon(if (ended) Icons.Rounded.Replay else if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (ended) "Play again" else if (playing) "Pause" else "Play", Modifier.size(40.dp))
+                        }
+                        if (state == Player.STATE_BUFFERING) CircularProgressIndicator(Modifier.size(84.dp), color = Color.White)
+                    }
+                    IconButton(onClick = { skip(SKIP_MS) }, modifier = Modifier.size(56.dp)) { Icon(Icons.Rounded.Forward10, "Forward 10 seconds", Modifier.size(36.dp), tint = Color.White) }
+                }
+                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp)) {
+                    val at = scrubbing?.let { (it * length).toLong() } ?: position
+                    if (length > 0) {
+                        val spoken = "${clock(at)} / ${clock(length)}"
+                        val name = AppLanguage.text("Position in the video")
+                        Slider(
+                            value = scrubbing ?: (position.toFloat() / length).coerceIn(0f, 1f),
+                            onValueChange = { scrubbing = it },
+                            onValueChangeFinished = { scrubbing?.let { player.seekTo((it * length).toLong()); position = (it * length).toLong() }; scrubbing = null; touched++ },
+                            colors = SliderDefaults.colors(inactiveTrackColor = Color.White.copy(alpha = .3f)),
+                            modifier = Modifier.semantics { contentDescription = name; stateDescription = spoken },
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (length > 0) "${clock(at)} / ${clock(length)}" else clock(at), localise = false, color = Color.White, style = MaterialTheme.typography.labelLarge)
                         Spacer(Modifier.weight(1f))
-                        Tool(Icons.AutoMirrored.Rounded.OpenInNew, "Open original post") { player.pause(); openOriginalMedia(context, originalUrl) }
-                    }
-                    if (failed) Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("This stream could not be played. Try again or open the original post.", color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        FilledTonalButton(onClick = ::toggle, modifier = Modifier.padding(top = 16.dp)) { Text("Try again") }
-                    } else Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { skip(-SKIP_MS) }, modifier = Modifier.size(56.dp)) { Icon(Icons.Rounded.Replay10, "Back 10 seconds", Modifier.size(36.dp), tint = Color.White) }
-                        Box(contentAlignment = Alignment.Center) {
-                            FilledIconButton(onClick = ::toggle, modifier = Modifier.size(72.dp)) {
-                                Icon(if (ended) Icons.Rounded.Replay else if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (ended) "Play again" else if (playing) "Pause" else "Play", Modifier.size(40.dp))
+                        Tool(if (silent) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, if (silent) "Unmute" else "Mute") { silent = !silent; if (!media.loop) muted = silent; touched++ }
+                        if (tracks.containsType(C.TRACK_TYPE_TEXT)) Tool(if (captions) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionDisabled, if (captions) "Turn off captions" else "Turn on captions") { captions = !captions; touched++ }
+                        Box {
+                            Tool(Icons.Rounded.Settings, "Speed and quality") { menu = true }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                PlayerMenu(player, tracks, speed, onSpeed = { speed = it; menu = false }, onDone = { menu = false })
                             }
-                            if (state == Player.STATE_BUFFERING) CircularProgressIndicator(Modifier.size(84.dp), color = Color.White)
                         }
-                        IconButton(onClick = { skip(SKIP_MS) }, modifier = Modifier.size(56.dp)) { Icon(Icons.Rounded.Forward10, "Forward 10 seconds", Modifier.size(36.dp), tint = Color.White) }
-                    }
-                    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp)) {
-                        val at = scrubbing?.let { (it * length).toLong() } ?: position
-                        if (length > 0) {
-                            val spoken = "${clock(at)} / ${clock(length)}"
-                            val name = AppLanguage.text("Position in the video")
-                            Slider(
-                                value = scrubbing ?: (position.toFloat() / length).coerceIn(0f, 1f),
-                                onValueChange = { scrubbing = it },
-                                onValueChangeFinished = { scrubbing?.let { player.seekTo((it * length).toLong()); position = (it * length).toLong() }; scrubbing = null; touched++ },
-                                colors = SliderDefaults.colors(inactiveTrackColor = Color.White.copy(alpha = .3f)),
-                                modifier = Modifier.semantics { contentDescription = name; stateDescription = spoken },
-                            )
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (length > 0) "${clock(at)} / ${clock(length)}" else clock(at), localise = false, color = Color.White, style = MaterialTheme.typography.labelLarge)
-                            Spacer(Modifier.weight(1f))
-                            Tool(if (silent) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, if (silent) "Unmute" else "Mute") { silent = !silent; if (!media.loop) muted = silent; touched++ }
-                            if (tracks.containsType(C.TRACK_TYPE_TEXT)) Tool(if (captions) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionDisabled, if (captions) "Turn off captions" else "Turn on captions") { captions = !captions; touched++ }
-                            Box {
-                                Tool(Icons.Rounded.Settings, "Speed and quality") { menu = true }
-                                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                    PlayerMenu(player, tracks, speed, onSpeed = { speed = it; menu = false }, onDone = { menu = false })
-                                }
-                            }
-                            if (!media.audio && activity != null) Tool(Icons.Rounded.ScreenRotation, "Turn the screen") {
-                                val wide = context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-                                activity.requestedOrientation = if (wide) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                                touched++
-                            }
+                        if (!media.audio && activity != null) Tool(Icons.Rounded.ScreenRotation, "Turn the screen") {
+                            val wide = context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                            activity.requestedOrientation = if (wide) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                            touched++
                         }
                     }
                 }
