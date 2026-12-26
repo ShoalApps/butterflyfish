@@ -491,7 +491,7 @@ def lemmy_accounts():
 
 
 def phone_notifications():
-    """A Lemmy reply and an RSS article that come in while the app is closed. Last, as it moves the phone's clock."""
+    """A Lemmy reply, an RSS article and a direct message that come in while the app is closed. Last, as it moves the phone's clock."""
     adb(f"am force-stop {PKG}")
     launch()
     tap("Feeds")
@@ -507,6 +507,7 @@ def phone_notifications():
     pretend_servers.seen.clear()
     tap("Notify me on this phone", scroll=True)
     asked("noted where Lemmy stands", lambda m, p, b: p.endswith("user/mention"), seconds=60)
+    asked("noted where the chats stand", lambda m, p, b: p.endswith("convo.listConvos"))
     time.sleep(3)
     # Closed as Android would: a forced stop would call off the checks too.
     adb("input keyevent KEYCODE_HOME")
@@ -514,6 +515,7 @@ def phone_notifications():
     adb(f"am kill {PKG}")
     pretend_servers.lemmy_replies[32] = "Another pretend answer"
     pretend_servers.ARTICLES.append("The second article")
+    pretend_servers.write_to_me("A message while closed")
     adb("settings put global auto_time 0")
     # Past both the 15 minutes between checks and the half hour a feed is left alone.
     adb("date @$(($(date +%s) + 2400))")
@@ -523,14 +525,14 @@ def phone_notifications():
         print(adb(f"cmd jobscheduler run -f {PKG} {job}").strip())
     for _ in range(30):
         shade = adb("dumpsys notification --noredact")
-        if "Another pretend answer" in shade and "The second article" in shade:
+        if "Another pretend answer" in shade and "The second article" in shade and "A message while closed" in shade:
             break
         time.sleep(2)
     else:
-        fail("no phone notification for a new Lemmy reply or article")
+        fail("no phone notification for a new Lemmy reply, article or message")
     if "A pretend answer to you" in shade or "The first article" in shade:
         fail("something old was announced")
-    print("ok: phone notifications for the new reply and article only", flush=True)
+    print("ok: phone notifications for the new reply, article and message only", flush=True)
     adb("cmd statusbar expand-notifications")
     time.sleep(2)
     shot("phone-notification")
@@ -542,6 +544,11 @@ def phone_notifications():
     time.sleep(2)
     tap("The second article")
     see("Words inside the")
+    adb("cmd statusbar expand-notifications")
+    time.sleep(2)
+    tap("A message while closed", exact=False)
+    see("Write a message")
+    see("A message while closed")
 
 
 def main():

@@ -1,6 +1,7 @@
 package io.github.shoalapps.blobfish.data
 
 import io.github.shoalapps.blobfish.Graph
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -106,6 +107,27 @@ object Chats {
         "ConvoLocked" -> "This chat is locked, so nobody can write in it."
         "InvalidConvo" -> "This conversation isn't there any more."
         else -> null
+    }
+}
+
+/** Where the background check got to: when the newest message it saw was sent, by Bluesky's clock. */
+@Serializable
+data class ChatWatch(val owner: String, val newest: Long = 0) {
+    companion object {
+        /**
+         * The chats where somebody has written since the last check, newest first, and where to start
+         * next time. The first check for an account only notes where things stand.
+         */
+        fun arrived(before: ChatWatch?, owner: String, me: String, chats: List<Chat>): Pair<ChatWatch, List<Chat>> {
+            val from = before?.takeIf { it.owner == owner }
+            fun sent(chat: Chat) = chat.last?.at?.toEpochMilli() ?: 0
+            val after = ChatWatch(owner, maxOf(from?.newest ?: 0, chats.maxOfOrNull(::sent) ?: 0))
+            if (from == null) return after to emptyList()
+            return after to chats.filter { chat ->
+                val last = chat.last
+                last != null && sent(chat) > from.newest && chat.unread > 0 && !chat.muted && !chat.request && !last.deleted && last.event == null && last.sender != me
+            }.sortedByDescending(::sent)
+        }
     }
 }
 

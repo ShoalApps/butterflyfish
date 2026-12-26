@@ -96,6 +96,7 @@ object Graph {
     fun switchAccount(key: String) {
         store.switchTo(key)
         Alerts.clear(app)
+        Alerts.clearChats(app)
         myAvatar = null
         syncModeration()
         syncProfile()
@@ -107,7 +108,7 @@ object Graph {
      */
     fun signOut(key: String) {
         store.removeAccount(key)
-        if (store.session.value == null) { myAvatar = null; Alerts.clear(app) }
+        if (store.session.value == null) { myAvatar = null; Alerts.clear(app); Alerts.clearChats(app) }
         if (store.accounts.value.none { it.oauth }) io.github.shoalapps.blobfish.data.BskyOAuth.forgetKey()
     }
 

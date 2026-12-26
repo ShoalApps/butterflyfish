@@ -13,7 +13,7 @@ that take on your wallpaper's colours.
 - Save posts, quote them, choose who can reply, and see who liked, reposted or quoted a post
 - Find, preview, pin and reorder feeds; search with suggestions, trending topics and filters
 - Block, mute and report accounts, mute threads, and see followers you know
-- Unread badge, grouped notifications and optional phone notifications, checked on Bluesky and Lemmy directly
+- Unread badge, grouped notifications and optional phone notifications, direct messages included, checked on Bluesky and Lemmy directly
 - Bluesky direct messages: chats, requests, reactions, muting and leaving
 - RSS, Atom and JSON feeds: add any website, read articles in a clean reader, star them, get phone notifications from the feeds you choose, and import or export your list (OPML)
 - Lemmy: browse communities on any server without an account, or sign in to post, vote, save, subscribe and reply, with as many accounts as you like. Replies to you show in Notifications, and Search finds communities

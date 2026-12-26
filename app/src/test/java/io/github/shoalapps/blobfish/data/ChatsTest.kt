@@ -53,4 +53,17 @@ class ChatsTest {
         assertFalse(Chats.refused(AtpException(400, "Nope", "InvalidConvo")))
         assertFalse(Chats.refused(java.io.IOException("scope")))
     }
+
+    @Test fun `announces only what somebody else has just written`() {
+        fun chat(id: String, at: Long, sender: String = "did:a", unread: Int = 1, muted: Boolean = false) =
+            Chat(id, emptyList(), ChatMessage("m$at", sender, java.time.Instant.ofEpochMilli(at), "Hi"), unread, muted, request = false, group = null, locked = false)
+        val (first, none) = ChatWatch.arrived(null, "me", "did:me", listOf(chat("old", 5)))
+        assertEquals(ChatWatch("me", 5), first); assertTrue(none.isEmpty())
+        val (next, new) = ChatWatch.arrived(first, "me", "did:me", listOf(chat("mine", 10, sender = "did:me"), chat("muted", 9, muted = true), chat("b", 8), chat("a", 7), chat("read", 6, unread = 0), chat("old", 5)))
+        assertEquals(ChatWatch("me", 10), next); assertEquals(listOf("b", "a"), new.map { it.id })
+        assertEquals(next, ChatWatch.arrived(next, "me", "did:me", emptyList()).first)
+        // An account with no messages yet still hears about its first.
+        assertEquals(1, ChatWatch.arrived(ChatWatch("me"), "me", "did:me", listOf(chat("a", 1))).second.size)
+        assertTrue(ChatWatch.arrived(next, "you", "did:you", listOf(chat("a", 99))).second.isEmpty())
+    }
 }

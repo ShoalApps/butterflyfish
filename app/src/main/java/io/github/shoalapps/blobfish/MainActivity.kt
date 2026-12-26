@@ -235,6 +235,11 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
                     if (Graph.store.settings.value.service == "x") Graph.store.updateSettings { it.copy(service = "bluesky") }
                     pendingRoute = link.host
                 }
+                // From a phone notification about direct messages: all of them, or one chat.
+                "messages" -> {
+                    if (Graph.store.settings.value.service == "x") Graph.store.updateSettings { it.copy(service = "bluesky") }
+                    pendingRoute = link.getQueryParameter("chat")?.let { "chat?id=${Uri.encode(it)}" } ?: "messages"
+                }
                 // From a phone notification about Lemmy: all of them, or blobfish://lemmy/post/from/shown?reply=its number.
                 "lemmy" -> {
                     if (Graph.store.settings.value.service == "x") Graph.store.updateSettings { it.copy(service = "bluesky") }

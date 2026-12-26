@@ -52,6 +52,13 @@ def with_video(base, n=4, text="A post with a video"):
 notices_seen = []  # when the app said it had looked; one of the two it counts is never listed
 chat = [{"$type": "chat.bsky.convo.defs#messageView", "id": "m1", "rev": "1", "text": "A pretend message", "sender": {"did": "did:plc:friend"}, "sentAt": NOW}]
 chat_read = set()
+
+
+def write_to_me(text):
+    chat.append({**chat[0], "id": f"m{len(chat) + 1}", "rev": f"{len(chat) + 1}", "text": text, "sentAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+    chat_read.clear()
+
+
 lemmy_read = set()  # replies the app has marked as read
 lemmy_replies = {31: "A pretend answer to you"}  # the test adds another later
 

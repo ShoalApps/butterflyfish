@@ -156,6 +156,8 @@ fun MessagesScreen(nav: Nav, onBack: () -> Unit, onSignIn: () -> Unit) {
     val allowed = MessagesBadge.allowed()
     var requests by rememberSaveable { mutableStateOf(false) }
     var starting by rememberSaveable { mutableStateOf(false) }
+    val app = LocalContext.current.applicationContext
+    LaunchedEffect(owner) { io.github.shoalapps.blobfish.Alerts.clearChats(app) }
     if (starting) NewMessage(onDismiss = { starting = false }) { starting = false; nav.message(it.did) }
     Scaffold(
         contentWindowInsets = WindowInsets(0),
@@ -391,6 +393,7 @@ fun ChatScreen(id: String?, with: String?, nav: Nav, onBack: () -> Unit, onSignI
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     // Bluesky has no push for this; while you're looking, it's asked every few seconds.
     LaunchedEffect(vm, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { vm.refresh(); delay(8_000) } } }
+    LaunchedEffect(vm.chat?.id, vm.messages.firstOrNull()?.id) { vm.chat?.let { io.github.shoalapps.blobfish.Alerts.clearChat(app, it.id) } }
     fun failed(why: String) = toast(app, why)
     val chat = vm.chat
     var menu by remember { mutableStateOf(false) }
