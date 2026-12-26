@@ -51,6 +51,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -209,6 +210,20 @@ fun ArticleScreen(key: String, nav: Nav, onBack: () -> Unit, onNext: (String) ->
     val blocks by produceState<List<ReadingBlock>?>(null, article) {
         article?.let { a -> value = withContext(Dispatchers.Default) { HtmlReading.parse(Graph.rss.html(a), a.link ?: a.feed) } }
     }
+    // Many feeds only give the opening lines; the rest comes from the website when you ask, or always for this feed.
+    val always = article?.let { state.feed(it.feed)?.whole } == true
+    var whole by remember(key) { mutableStateOf<List<ReadingBlock>?>(null) }
+    var asked by remember(key) { mutableStateOf(false) }
+    var missing by remember(key) { mutableStateOf(false) }
+    val getting = (asked || always) && whole == null && !missing && article?.link != null
+    LaunchedEffect(key, article?.link, getting) {
+        val link = article?.link
+        if (!getting || link == null) return@LaunchedEffect
+        val short = withContext(Dispatchers.Default) { words(HtmlReading.parse(Graph.rss.html(article), link)) }
+        val found = Graph.links.article(link)?.filterNot { it is ReadingBlock.Words && it.heading > 0 && it.text.trim().equals(article.title.trim(), ignoreCase = true) }
+        // A page behind a cookie notice or a paywall can have less than the feed.
+        if (found != null && words(found) > short) whole = found else missing = true
+    }
     LaunchedEffect(article?.key) { if (article != null) rss(context) { setRead(listOf(key), true) } }
     val next = remember(state, key) {
         val at = state.articles.indexOfFirst { it.key == key }
@@ -253,19 +268,35 @@ fun ArticleScreen(key: String, nav: Nav, onBack: () -> Unit, onNext: (String) ->
             Text(article.title, localise = false, style = title.copy(fontSize = title.fontSize * scale, lineHeight = title.lineHeight * scale), fontWeight = FontWeight.Bold)
             Text(listOfNotNull(article.author, readableDate(article.at)).joinToString(" · "), localise = false, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
             article.audio?.let { sound -> FilledTonalButton(onClick = { openLink(context, sound) }, modifier = Modifier.padding(bottom = 16.dp)) { Text("Listen to this episode") } }
-            val body = blocks
+            val body = whole ?: blocks
+            if (getting && blocks != null) Row(Modifier.padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                Text("Getting the whole article…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
+            }
             when {
                 body == null -> CenterLoading()
                 else -> {
                     if (article.picture != null && body.none { it is ReadingBlock.Picture }) ReadingBody(listOf(ReadingBlock.Picture(article.picture)), { openLink(context, it) }, Modifier.padding(bottom = 16.dp))
                     ReadingBody(body, { openLink(context, it) }, style = MaterialTheme.typography.bodyLarge.let { it.copy(fontSize = it.fontSize * 1.125f, lineHeight = it.lineHeight * 1.2f) }, scale = scale)
-                    // Some feeds only give the opening lines.
-                    article.link?.let { link -> Button(onClick = { openLink(context, link) }, modifier = Modifier.padding(vertical = 24.dp)) { Text("Read on the website") } }
+                    article.link?.let { link ->
+                        Column(Modifier.padding(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (missing) Text("Couldn't get the whole article from this website.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (whole == null && !missing && !getting && words(body) < 3_000) Button(onClick = { asked = true }) { Text("Show the whole article") }
+                            if (whole != null || always) {
+                                val name = state.feed(article.feed)?.title.orEmpty()
+                                TextButton(onClick = { rss(context) { setWhole(article.feed, !always) } }) { Text(if (always) "Stop always showing whole articles from $name" else "Always show whole articles from $name") }
+                            }
+                            OutlinedButton(onClick = { openLink(context, link) }) { Text("Read on the website") }
+                        }
+                    }
                 }
             }
         }
     }
 }
+
+/** How many letters there are to read. */
+private fun words(blocks: List<ReadingBlock>) = blocks.sumOf { (it as? ReadingBlock.Words)?.text?.length ?: 0 }
 
 private fun readableDate(at: Long): String =
     java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.LONG).withZone(java.time.ZoneId.systemDefault()).format(Instant.ofEpochMilli(at))

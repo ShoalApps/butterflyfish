@@ -90,12 +90,14 @@ def picture(width=120, height=63):
     return b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) + part(b"IDAT", zlib.compress(rows)) + part(b"IEND", b"")
 
 
+STORY = "<html><body><nav><p>The menu, which has nothing to do with the article at all.</p></nav><article><p>Words inside the article, as in the feed.</p>" + "".join(
+    f"<p>Paragraph {n} of the story, with enough words in it to look like something worth reading.</p>" for n in ("two", "three", "four", "five")) + "</article></body></html>"
 PAGE = """<!doctype html><html><head><title>Not this one</title><meta property="og:title" content="A page &amp; its preview">
 <meta property="og:description" content="What the page is about"><meta property="og:image" content="/picture.png"></head><body></body></html>"""
 
 
-def feed():
-    items = "".join(f"""<item><guid>{a}</guid><title>{a}</title><pubDate>{time.strftime('%a, %d %b %Y %H:%M:%S GMT', time.gmtime())}</pubDate>
+def feed(base):
+    items = "".join(f"""<item><guid>{a}</guid><title>{a}</title><link>{base}/story</link><pubDate>{time.strftime('%a, %d %b %Y %H:%M:%S GMT', time.gmtime())}</pubDate>
 <description>&lt;p&gt;Words inside the &lt;b&gt;article&lt;/b&gt;&lt;/p&gt;</description></item>""" for a in ARTICLES)
     return f"""<?xml version="1.0" encoding="utf-8"?><rss version="2.0"><channel><title>Pretend News</title><link>https://example.com/</link>{items}</channel></rss>"""
 
@@ -176,7 +178,9 @@ class Handler(BaseHTTPRequestHandler):
         base = "https://" + self.headers["Host"]
         seen.append((self.command, path, body))
         if path == "/feed.xml":
-            return self.answer(feed(), kind="application/rss+xml")
+            return self.answer(feed(base), kind="application/rss+xml")
+        if path == "/story":
+            return self.answer(STORY, kind="text/html; charset=utf-8")
         if path == "/page":
             return self.answer(PAGE, kind="text/html; charset=utf-8")
         if path == "/picture.png":

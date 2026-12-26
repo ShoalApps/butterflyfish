@@ -1,5 +1,9 @@
 [
   {
+    "title": "Whole articles",
+    "body": "When a feed only gives the opening lines, Show the whole article gets the rest from the website and lays it out like any other article, without menus or pop-ups. You can have it happen for every article of a feed."
+  },
+  {
     "title": "Write threads",
     "body": "Add another post while writing one, as many as you need, and post them all at once. They're sent together, so a thread never stops halfway. Tap any of them to change it first."
   },
