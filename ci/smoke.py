@@ -393,7 +393,9 @@ def share():
     print(found)
     number = re.search(r"_id=(\d+), _display_name=shared.png", found).group(1)
     # As the shell user: Android doesn't let root hand out access to a picture.
-    adb(f"su shell am start -W -n {PKG}/.MainActivity -a android.intent.action.SEND -t image/png --grant-read-uri-permission --eu android.intent.extra.STREAM content://media/external/images/media/{number}")
+    # Android adds the extra's address to what's handed out when an app shares, but not for this command, so it's named twice.
+    address = f"content://media/external/images/media/{number}"
+    print(adb(f"su shell am start -W -n {PKG}/.MainActivity -a android.intent.action.SEND -d {address} -t image/png --grant-read-uri-permission --eu android.intent.extra.STREAM {address}"))
     see("+ALT")
     see("1/4")
     shot("shared-picture")
