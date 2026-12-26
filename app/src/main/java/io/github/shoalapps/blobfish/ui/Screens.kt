@@ -36,6 +36,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DynamicFeed
 import androidx.compose.material.icons.rounded.Edit
@@ -1420,11 +1421,13 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
     var videoStep by remember { mutableStateOf<VideoStep?>(null) }
     val quote = draft.value.quote
     val card = draft.value.card
+    val before = draft.value.before
+    val after = draft.value.after
     val linkWanted = if (pictures.isNotEmpty() || video != null || draft.error != null) null
         else remember(text, card, draft.value.noCardFor) { io.github.shoalapps.blobfish.data.LinkPreview.wanted(text, card, draft.value.noCardFor) }
     var linkTried by remember { mutableStateOf<String?>(null) }
     val findingCard = linkWanted != null && linkTried != linkWanted && Graph.offline.available()
-    LaunchedEffect(linkWanted, online) {
+    LaunchedEffect(linkWanted, online, before.size) {
         if (linkWanted == null || !Graph.offline.available()) return@LaunchedEffect
         // Wait for a pause in typing; a longer link cancels this and starts again.
         kotlinx.coroutines.delay(700)
@@ -1439,6 +1442,12 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
     fun type(value: androidx.compose.ui.text.input.TextFieldValue) {
         field = value
         if (value.text != draft.value.text) draft.value = draft.value.copy(text = value.text)
+    }
+    /** Shows another post of the thread, with the cursor at its end. */
+    fun open(changed: Draft) {
+        draft.value = changed
+        field = androidx.compose.ui.text.input.TextFieldValue(changed.text, androidx.compose.ui.text.TextRange(changed.text.length))
+        linkTried = null
     }
     val settings by Graph.store.settings.collectAsState()
     val systemLanguage = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].toLanguageTag()
@@ -1522,6 +1531,7 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
     val limit = io.github.shoalapps.blobfish.data.BlueskyText.post.graphemes
     val count = io.github.shoalapps.blobfish.data.graphemeCount(text)
     val validText = io.github.shoalapps.blobfish.data.BlueskyText.post.accepts(text)
+    val othersValid = remember(before, after) { (before + after).all { io.github.shoalapps.blobfish.data.BlueskyText.post.accepts(it.text) } }
     ModalBottomSheet(onDismissRequest = dismiss, sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
         confirmValueChange = { !busy || it != androidx.compose.material3.SheetValue.Hidden },
@@ -1536,7 +1546,7 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
                 Text("${limit - count}", color = if (!validText) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                 Button(
                     enabled = !busy && draft.error == null && owner != null && target?.replyDisabled != true &&
-                        draft.value.hasContent && validText,
+                        draft.value.hasContent && validText && othersValid,
                     onClick = {
                         busy = true
                         postError = null
@@ -1561,24 +1571,25 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
                                     }
                                 }
                                 if (quote != null && Graph.offline.available()) Graph.atp.checkQuotable(quote.uri)
-                                val images = pictures.map { (uri, alt) ->
-                                    val (blob, w, h) = uploadImage(context, android.net.Uri.parse(uri), 2000)
-                                    io.github.shoalapps.blobfish.data.Atp.Attachment(blob, alt, w, h)
-                                }
-                                val sentVideo = video?.let { v ->
-                                    check(Graph.offline.available()) { "Connect to the internet to post a video. Your draft is still saved." }
-                                    sendVideo(context, v) { step -> videoStep = step }
-                                }
-                                val link = if (images.isEmpty() && sentVideo == null) {
-                                    // Pressed Post before the preview was there: give it a moment.
-                                    if (findingCard) kotlinx.coroutines.withTimeoutOrNull(6_000) {
-                                        androidx.compose.runtime.snapshotFlow { linkTried }.first { it == linkWanted }
+                                val posts = draft.value.toPost.map { p ->
+                                    val images = p.pictures.map { (uri, alt) ->
+                                        val (blob, w, h) = uploadImage(context, android.net.Uri.parse(uri), 2000)
+                                        io.github.shoalapps.blobfish.data.Atp.Attachment(blob, alt, w, h)
                                     }
-                                    draft.value.card?.let { sendCard(context, it) }
-                                } else null
+                                    val sentVideo = p.video?.let { v ->
+                                        check(Graph.offline.available()) { "Connect to the internet to post a video. Your draft is still saved." }
+                                        sendVideo(context, v) { step -> videoStep = step }.also { videoStep = null }
+                                    }
+                                    val link = if (images.isNotEmpty() || sentVideo != null) null else {
+                                        // Pressed Post before a preview was there: give it a moment.
+                                        val missing = io.github.shoalapps.blobfish.data.LinkPreview.wanted(p.text, p.card, p.noCardFor)?.takeIf { it != linkTried }
+                                        val found = if (missing == null) p.card else kotlinx.coroutines.withTimeoutOrNull(6_000) { Graph.links.find(missing) }
+                                        found?.let { sendCard(context, it) }
+                                    }
+                                    io.github.shoalapps.blobfish.data.Atp.ThreadPost(p.text.trim(), images, sentVideo, link)
+                                }
                                 check(Graph.offline.owner() == owner) { "Your account changed. Reopen this draft to post it." }
-                                Graph.atp.post(text.trim(), target, images,
-                                    quote = quote?.let { io.github.shoalapps.blobfish.data.Ref(it.uri, it.cid) }, langs = langs, gate = gate, video = sentVideo, link = link)
+                                Graph.atp.postThread(posts, target, quote = quote?.let { io.github.shoalapps.blobfish.data.Ref(it.uri, it.cid) }, langs = langs, gate = gate)
                             }
                                 .onSuccess { uri ->
                                     if (draft.value.langs.isNotEmpty()) Graph.store.updateSettings {
@@ -1594,8 +1605,9 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
                         }
                     },
                     modifier = Modifier.padding(start = 12.dp),
-                ) { Text("Post") }
+                ) { Text(if (draft.value.toPost.size > 1) "Post all" else "Post") }
             }
+            before.forEachIndexed { i, p -> ComposerPart(p, i + 1, enabled = !busy, onEdit = { open(draft.value.edit(i)); save() }) { draft.value = draft.value.remove(i); save() } }
             OutlinedTextField(
                 field, ::type, Modifier.fillMaxWidth().padding(top = 8.dp),
                 enabled = !busy && draft.error == null,
@@ -1630,7 +1642,15 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
             }
             if (findingCard) FindingCard()
             else if (pictures.isEmpty() && video == null) card?.let { c -> ComposerCard(c, enabled = !busy) { draft.value = draft.value.copy(card = null, noCardFor = c.uri); save() } }
-            quote?.let { ComposerQuote(it, enabled = !busy) { draft.value = draft.value.copy(quote = null); save() } }
+            if (before.isEmpty()) quote?.let { ComposerQuote(it, enabled = !busy) { draft.value = draft.value.copy(quote = null); save() } }
+            after.forEachIndexed { i, p ->
+                val at = before.size + 1 + i
+                ComposerPart(p, at + 1, enabled = !busy, onEdit = { open(draft.value.edit(at)); save() }) { draft.value = draft.value.remove(at); save() }
+            }
+            if (!draft.value.part.blank && before.size + after.size < 24) TextButton(enabled = !busy && draft.error == null && validText, onClick = { open(draft.value.addPart()) }, modifier = Modifier.padding(top = 4.dp)) {
+                Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
+                Text("Add another post", modifier = Modifier.padding(start = 8.dp))
+            }
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(enabled = !busy && draft.error == null && pictures.size < 4 && video == null, onClick = { pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
                     Icon(Icons.Rounded.Image, "Add pictures", tint = MaterialTheme.colorScheme.primary)

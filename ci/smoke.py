@@ -276,7 +276,7 @@ def video():
         time.sleep(2)
     tap("Play")
     time.sleep(1)
-    adb("input swipe 540 900 540 1700 200")
+    until("A post with a video", lambda: adb("input swipe 540 900 540 1700 200"))
     see("A post with a video")
     tap("Play video")
     time.sleep(5)
@@ -401,6 +401,33 @@ def share():
     shot("shared-picture")
     tap("Post", exact=True)
     asked("the post with the picture", lambda m, p, b: p.endswith("Record") and b.get("collection") == "app.bsky.feed.post" and len(b["record"].get("embed", {}).get("images", [])) == 1)
+
+
+def thread():
+    adb(f"am force-stop {PKG}")
+    launch()
+    tap("New post")
+    tap("What's up?", exact=False)
+    adb("input text 'Part%sone'")
+    tap("Add another post")
+    tap("What's up?", exact=False)
+    adb("input text 'Part%stwo'")
+    see("Part one")
+    see("Post all")
+    shot("thread")
+    # Going back to the first one and changing it keeps the second.
+    tap("Part one")
+    adb("input text '%sagain'")
+    see("Part two")
+    tap("Post all")
+
+    def whole(m, p, b):
+        if not p.endswith("repo.applyWrites"):
+            return False
+        one, two = (w["value"] for w in b["writes"])
+        first = f"at://{b['repo']}/app.bsky.feed.post/{b['writes'][0]['rkey']}"
+        return (one["text"], two["text"]) == ("Part one again", "Part two") and "reply" not in one and two["reply"]["root"] == two["reply"]["parent"] and two["reply"]["parent"]["uri"] == first
+    asked("the whole thread at once", whole)
 
 
 def messages():
@@ -635,6 +662,7 @@ def main():
                                ("Video", video, False), ("Clearing notifications", notifications_clear, False),
                                ("Swiping through videos", videos, False), ("Posting a video", post_video, False),
                                ("Sharing into the app", share, False),
+                               ("Writing a thread", thread, False),
                                ("Messages", messages, False),
                                ("RSS", rss, False), ("Lemmy", lemmy, False), ("Everything on one Home", one_home, False),
                                ("Lemmy in Notifications and Search", lemmy_extras, False),

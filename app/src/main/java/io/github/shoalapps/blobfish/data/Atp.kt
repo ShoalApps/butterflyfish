@@ -756,11 +756,34 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
     suspend fun post(text: String, replyTo: Post? = null, images: List<Attachment> = emptyList(),
         quote: Ref? = null, langs: List<String> = emptyList(), gate: PostGate? = null, video: VideoAttachment? = null, link: LinkAttachment? = null): String {
         check(replyTo?.replyDisabled != true) { "Replies are restricted on this post" }
+        // Limits belong to the start of a conversation, never to a reply.
+        return createPost(postRecord(text, now(), replyTo, images, quote, langs, video, link), gate.takeIf { replyTo == null })
+    }
+
+    /** One post of a thread, with what it needs already uploaded. */
+    data class ThreadPost(val text: String, val images: List<Attachment> = emptyList(), val video: VideoAttachment? = null, val link: LinkAttachment? = null)
+
+    /** Sends [posts] as a thread, all at once. A quote goes with the first. Returns the first one's address. */
+    suspend fun postThread(posts: List<ThreadPost>, replyTo: Post? = null, quote: Ref? = null, langs: List<String> = emptyList(), gate: PostGate? = null): String {
+        posts.singleOrNull()?.let { return post(it.text, replyTo, it.images, quote, langs, gate, it.video, it.link) }
+        check(replyTo?.replyDisabled != true) { "Replies are restricted on this post" }
+        val start = Instant.now()
+        val records = posts.mapIndexed { i, p ->
+            // A moment apart, so they're in order everywhere.
+            RecordKeys.next() to postRecord(p.text, start.plusMillis(i.toLong()).toString(), replyTo.takeIf { i == 0 }, p.images, quote.takeIf { i == 0 }, langs, p.video, p.link)
+        }
+        val did = requireSession().did
+        Graph.offline.enqueue(PostRecords.APPLY_WRITES, PostRecords.thread(did, records, gate.takeIf { replyTo == null }, start.toString()))
+        return "at://$did/${PostRecords.POST}/${records.first().first}"
+    }
+
+    private suspend fun postRecord(text: String, createdAt: String, replyTo: Post?, images: List<Attachment>, quote: Ref?, langs: List<String>,
+        video: VideoAttachment?, link: LinkAttachment?): JsonObject {
         val facets = facetsOf(text)
-        return createPost(buildJsonObject {
+        return buildJsonObject {
             put("\$type", "app.bsky.feed.post")
             put("text", text)
-            put("createdAt", now())
+            put("createdAt", createdAt)
             if (facets.isNotEmpty()) put("facets", JsonArray(facets))
             if (langs.isNotEmpty()) put("langs", JsonArray(langs.map { JsonPrimitive(it) }))
             PostRecords.embed(images, quote, video, link)?.let { put("embed", it) }
@@ -771,8 +794,7 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
                     put("parent", subject(replyTo))
                 }
             }
-        // Limits belong to the start of a conversation, never to a reply.
-        }, gate.takeIf { replyTo == null })
+        }
     }
 
     // ---- Parsing ----

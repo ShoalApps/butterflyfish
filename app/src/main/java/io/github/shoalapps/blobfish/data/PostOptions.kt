@@ -73,13 +73,35 @@ object PostRecords {
      * out without its limits, and the limits never go out for a post that failed or was discarded.
      */
     fun gated(repo: String, rkey: String, record: JsonObject, gate: PostGate, createdAt: String): JsonObject {
-        val uri = "at://$repo/$POST/$rkey"
-        val records = listOf(POST to record, PostGate.THREADGATE to gate.threadgate(uri, createdAt),
-            PostGate.POSTGATE to gate.postgate(uri, createdAt))
+        return commit(repo, listOf(rkey to record), gate, createdAt)
+    }
+
+    /**
+     * Several posts as one commit, each answering the one before, so a thread goes out whole or not at all.
+     * [posts] go by record key. The first may be a reply itself; the others then belong to the same conversation.
+     */
+    fun thread(repo: String, posts: List<Pair<String, JsonObject>>, gate: PostGate?, createdAt: String): JsonObject {
+        var root = posts.first().second["reply"].obj?.get("root").obj
+        var parent: JsonObject? = null
+        val linked = posts.map { (rkey, post) ->
+            val record = parent?.let { p -> JsonObject(post + ("reply" to buildJsonObject { put("root", root!!); put("parent", p) })) } ?: post
+            parent = buildJsonObject { put("uri", "at://$repo/$POST/$rkey"); put("cid", RecordCid.of(record)) }
+            if (root == null) root = parent
+            rkey to record
+        }
+        return commit(repo, linked, gate, createdAt)
+    }
+
+    /** The limits in [gate] are for the first post. */
+    private fun commit(repo: String, posts: List<Pair<String, JsonObject>>, gate: PostGate?, createdAt: String): JsonObject {
+        val first = posts.first().first
+        val uri = "at://$repo/$POST/$first"
+        val records = posts.map { (rkey, record) -> Triple(POST, rkey, record) } +
+            Triple(PostGate.THREADGATE, first, gate?.threadgate(uri, createdAt)) + Triple(PostGate.POSTGATE, first, gate?.postgate(uri, createdAt))
         return buildJsonObject {
             put("repo", repo)
             put("writes", buildJsonArray {
-                records.forEach { (collection, value) ->
+                records.forEach { (collection, rkey, value) ->
                     // A gate's key must match its post's.
                     if (value != null) add(buildJsonObject {
                         put("\$type", "$APPLY_WRITES#create")

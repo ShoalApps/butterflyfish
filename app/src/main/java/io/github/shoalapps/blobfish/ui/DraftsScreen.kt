@@ -84,14 +84,14 @@ private fun AccountDrafts(owner: String?, nav: Nav, onBack: () -> Unit) {
                             }
                         }
                     }.padding(16.dp)) {
-                        Text(draft.text.ifBlank { "No text" }, localise = false)
+                        Text(draft.parts.first().text.ifBlank { draft.text }.ifBlank { "No text" }, localise = false)
                         draft.card?.let { if (draft.pictures.isEmpty() && draft.video == null) Text(it.title, localise = false, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp)) }
                         draft.quote?.let {
                             Text("Quoting @${it.authorHandle}", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
                             if (it.text.isNotBlank()) Text(it.text, localise = false, style = MaterialTheme.typography.bodySmall, maxLines = 2,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
-                        Text((if (draft.replyTo == null) "New post" else "Reply") + " · " +
+                        Text((if (draft.parts.size > 1) "Thread of ${draft.parts.size} posts" else if (draft.replyTo == null) "New post" else "Reply") + " · " +
                             (if (draft.video != null) "1 video" else draft.pictures.size.toString() + (if (draft.pictures.size == 1) " picture" else " pictures")),
                             style = MaterialTheme.typography.bodySmall)
                         TextButton(enabled = !opening && !composing, onClick = { discard(draft) }) { Text("Delete draft") }

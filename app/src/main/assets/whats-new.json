@@ -1,5 +1,9 @@
 [
   {
+    "title": "Write threads",
+    "body": "Add another post while writing one, as many as you need, and post them all at once. They're sent together, so a thread never stops halfway. Tap any of them to change it first."
+  },
+  {
     "title": "Share into CuttleFeed",
     "body": "CuttleFeed is now in Android's share menu. Send it a link, some words, up to four pictures or a video from any app, and a new Bluesky post starts with it."
   },

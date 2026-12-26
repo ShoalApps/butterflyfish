@@ -83,6 +83,14 @@ data class DraftQuote(val uri: String, val cid: String, val authorHandle: String
 // Old records keep their original folder and picture paths. New standalone drafts use UUIDs.
 const val LEGACY_DRAFT_ID = "legacy"
 
+/** One post of a thread being written. */
+@Serializable
+data class DraftPart(val text: String = "", val pictures: List<DraftPicture> = emptyList(), val video: DraftVideo? = null,
+    val card: DraftCard? = null, val noCardFor: String? = null) {
+    val blank get() = text.isBlank() && pictures.isEmpty() && video == null && card == null
+}
+
+/** A post being written, or a thread of them: then the fields here are the one that's open, between [before] and [after]. */
 @Serializable
 data class Draft(val text: String = "", val replyTo: String? = null, val pictures: List<DraftPicture> = emptyList(),
     val replyTarget: DraftReply? = null, val id: String = LEGACY_DRAFT_ID,
@@ -94,13 +102,42 @@ data class Draft(val text: String = "", val replyTo: String? = null, val picture
     /** The preview of a link, shown when there are no pictures or video. */
     val card: DraftCard? = null,
     /** The link whose preview was taken off, so it doesn't come back. */
-    val noCardFor: String? = null) {
+    val noCardFor: String? = null,
+    val before: List<DraftPart> = emptyList(),
+    val after: List<DraftPart> = emptyList()) {
     init {
         require(replyTarget?.parent == null || replyTarget.parent.uri == replyTo)
     }
 
     /** Settings alone aren't worth keeping, but words, pictures, a video, a link or a quote are. */
-    val hasContent get() = text.isNotBlank() || pictures.isNotEmpty() || video != null || card != null || quote != null
+    val hasContent get() = quote != null || parts.any { !it.blank }
+
+    /** The post that's open. */
+    val part get() = DraftPart(text, pictures, video, card, noCardFor)
+    /** All of the thread, in order. */
+    val parts get() = before + part + after
+    /** What will be posted: everything but empty ones. A quote belongs to the first, which needs nothing else. */
+    val toPost get() = parts.filterIndexed { i, p -> !p.blank || i == 0 && quote != null }
+
+    private fun open(all: List<DraftPart>, at: Int) = all[at].let {
+        copy(text = it.text, pictures = it.pictures, video = it.video, card = it.card, noCardFor = it.noCardFor, before = all.take(at), after = all.drop(at + 1))
+    }
+
+    /** Opens the post at [index], leaving out the one that was open if nothing was in it. */
+    fun edit(index: Int): Draft = when {
+        index == before.size -> this
+        !part.blank || before.isEmpty() && quote != null -> open(parts, index)
+        else -> open(before + after, if (index > before.size) index - 1 else index)
+    }
+
+    /** Starts another post after the one that's open. */
+    fun addPart(): Draft = open(before + part + DraftPart() + after, before.size + 1)
+
+    /** Takes out a post that isn't open. */
+    fun remove(index: Int): Draft = if (index < before.size) copy(before = before.filterIndexed { i, _ -> i != index })
+        else copy(after = after.filterIndexed { i, _ -> i != index - before.size - 1 })
+
+    internal val files get() = parts.flatMap { p -> p.pictures.map { it.uri } + listOfNotNull(p.video?.uri) }.toSet()
 }
 
 data class SavedDraft(val draft: Draft, val savedAt: Long)
@@ -169,8 +206,7 @@ class Drafts(private val directory: File, private val now: () -> Long = System::
         } finally { temporary.delete() }
         revision.value += 1
         // Only remove old attachments after the replacement has reached disk.
-        previous?.pictures?.filter { old -> draft.pictures.none { it.uri == old.uri } }?.forEach { deleteCopy(folder, it.uri) }
-        previous?.video?.takeIf { it.uri != draft.video?.uri }?.let { deleteCopy(folder, it.uri) }
+        previous?.let { it.files - draft.files }?.forEach { deleteCopy(folder, it) }
     }
 
     @Synchronized fun discard(owner: String, replyTo: String?, id: String = LEGACY_DRAFT_ID) {
