@@ -521,6 +521,8 @@ def one_home():
     see("Stop always showing whole articles", scroll=True)
     shot("whole-article")
     adb("input keyevent KEYCODE_BACK")
+    # It's been read, so it has left the unread ones.
+    tap("All articles")
     tap("The first article")
     see("Paragraph five of the story")
 
