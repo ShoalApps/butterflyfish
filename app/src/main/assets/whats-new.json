@@ -1,5 +1,9 @@
 [
   {
+    "title": "Send posts to friends",
+    "body": "A post's menu now has Send in a message: pick a chat or search for someone, and add a few words if you like."
+  },
+  {
     "title": "Message notifications",
     "body": "Bluesky messages now show up on your phone too, with the same Notify me on this phone setting. Muted chats and requests stay quiet."
   },

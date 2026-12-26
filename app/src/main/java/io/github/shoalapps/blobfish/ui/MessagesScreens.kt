@@ -84,6 +84,7 @@ import io.github.shoalapps.blobfish.data.ChatEvent
 import io.github.shoalapps.blobfish.data.ChatMessage
 import io.github.shoalapps.blobfish.data.ChatReaction
 import io.github.shoalapps.blobfish.data.Chats
+import io.github.shoalapps.blobfish.data.Post
 import io.github.shoalapps.blobfish.data.acceptChat
 import io.github.shoalapps.blobfish.data.chat
 import io.github.shoalapps.blobfish.data.chatMessages
@@ -279,6 +280,77 @@ private fun NewMessage(onDismiss: () -> Unit, onChoose: (Author) -> Unit) {
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** Sends a post to someone: a chat you had lately, or anyone you search for, with words of your own if you like. */
+@Composable
+internal fun SendPost(post: Post, onDismiss: () -> Unit) {
+    val app = LocalContext.current.applicationContext
+    if (MessagesBadge.allowed() != true) {
+        AlertDialog(
+            onDismissRequest = onDismiss, title = { Text("Send in a message") },
+            text = { Text("This sign-in doesn't cover messages. Open Messages, at the top of Notifications, to sign in again.") },
+            confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        )
+        return
+    }
+    var query by rememberSaveable { mutableStateOf("") }
+    var words by rememberSaveable { mutableStateOf("") }
+    var chats by remember { mutableStateOf<List<Chat>?>(null) }
+    var found by remember { mutableStateOf<List<Author>>(emptyList()) }
+    var error by remember { mutableStateOf<String?>(null) }
+    // One of these is who it goes to.
+    var chat by remember { mutableStateOf<Chat?>(null) }
+    var person by remember { mutableStateOf<Author?>(null) }
+    val chosen = chat != null || person != null
+    LaunchedEffect(query) {
+        error = null
+        try {
+            if (query.isBlank()) { found = emptyList(); if (chats == null) chats = Graph.atp.chats(requests = false, cursor = null).items.filterNot { it.locked } }
+            else { delay(400); found = Graph.atp.searchPeople(query.trim(), null).items }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { MessagesBadge.note(e); error = friendly(e) }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss, title = { Text("Send in a message") },
+        text = {
+            Column {
+                if (chosen) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(person?.avatar ?: chat?.others?.firstOrNull()?.avatar, 40.dp)
+                        Text(person?.name ?: chat?.title.orEmpty(), localise = false, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp).weight(1f))
+                        TextButton(onClick = { chat = null; person = null }) { Text("Change") }
+                    }
+                    OutlinedTextField(words, { words = it }, Modifier.fillMaxWidth().padding(top = 12.dp), placeholder = { Text("Add some words, if you like") }, maxLines = 5, isError = graphemeCount(words.trim()) > Chats.LONGEST)
+                } else {
+                    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search people") }, singleLine = true)
+                    if (query.isBlank() && chats == null && error == null) CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp))
+                    LazyColumn(Modifier.padding(top = 8.dp)) {
+                        if (query.isBlank()) items(chats.orEmpty(), key = { it.id }) { c ->
+                            Row(Modifier.fillMaxWidth().clickable { chat = c }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Avatar(c.others.firstOrNull()?.avatar, 40.dp)
+                                Text(c.title, localise = c.group == null && c.others.isEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp))
+                            }
+                        } else items(found, key = { it.did }) { a -> PersonRow(a) { person = a } }
+                    }
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
+            }
+        },
+        confirmButton = {
+            if (chosen) TextButton(enabled = graphemeCount(words.trim()) <= Chats.LONGEST, onClick = {
+                val to = chat; val who = person; val text = words.trim()
+                onDismiss()
+                // From the app's own scope: leaving the screen mustn't stop it halfway.
+                Graph.scope.launch(Dispatchers.Main) {
+                    try {
+                        Graph.atp.sendMessage(to?.id ?: Graph.atp.chatWith(who!!.did).id, text, post)
+                        toast(app, "Post sent")
+                    } catch (e: CancellationException) { throw e } catch (e: Exception) { toast(app, friendly(e)) }
+                }
+            }) { Text("Send") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 

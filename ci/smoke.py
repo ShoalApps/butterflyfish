@@ -363,6 +363,17 @@ def messages():
     asked("sent the message", lambda m, p, b: p.endswith("convo.sendMessage") and b["message"]["text"] == "Hello back")
     see("Hello back")
     shot("messages")
+    launch("blobfish://notifications")
+    tap("Home")
+    see("Hello from the pretend server")
+    tap("More")
+    tap("Send in a message")
+    tap("Fran Friend")
+    tap("Add some words, if you like")
+    adb("input text 'Look'")
+    shot("send-post")
+    tap("Send")
+    asked("sent the post along", lambda m, p, b: p.endswith("convo.sendMessage") and b["message"]["text"] == "Look" and b["message"]["embed"]["record"]["uri"].startswith("at://"))
 
 
 def rss():
