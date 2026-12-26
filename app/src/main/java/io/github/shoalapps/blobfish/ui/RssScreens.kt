@@ -160,6 +160,23 @@ internal fun RssList(nav: Nav, feed: String? = null, tab: String? = null) {
     }
 }
 
+/** Articles from your feeds on the Search screen. They're on the phone, so this works offline too. */
+@Composable
+internal fun RssResults(typed: String, nav: Nav, modifier: Modifier) {
+    val state by Graph.rss.state.collectAsState()
+    val found by produceState<List<RssArticle>?>(null, state.articles, state.feeds, typed) { value = withContext(Dispatchers.Default) { state.search(typed) } }
+    val list = rememberLazyListState()
+    OnTabReselected("search") { list.glideToTop() }
+    LazyColumn(modifier.fillMaxSize().wrapContentWidth().widthIn(max = 680.dp), state = list, contentPadding = PaddingValues(bottom = 96.dp)) {
+        val articles = found
+        when {
+            articles == null || !state.loaded -> item { CenterLoading() }
+            articles.isEmpty() -> item { Message("None of your feeds' articles have those words.") }
+            else -> items(articles, key = { it.key }) { RssRow(it, nav) }
+        }
+    }
+}
+
 @Composable
 internal fun RssRow(article: RssArticle, nav: Nav) {
     val context = LocalContext.current
