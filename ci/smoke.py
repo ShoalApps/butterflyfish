@@ -544,6 +544,10 @@ def podcast():
     asked("the episode", lambda m, p, b: p == "/episode.wav")
     see("Forward 30 seconds", exact=True)
     shot("podcast")
+    tap("Sleep timer")
+    tap("30 minutes")
+    see("Stops in 30 min", exact=True)
+    shot("podcast-timer")
     tap("Forward 30 seconds")
     tap("Back")
     # The bar above the tabs, with the episode's name.

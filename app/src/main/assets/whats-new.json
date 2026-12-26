@@ -1,5 +1,9 @@
 [
   {
+    "title": "Sleep timer for podcasts",
+    "body": "Have an episode stop by itself after 15, 30, 45 or 60 minutes. The timer is under the episode's controls."
+  },
+  {
     "title": "Listen to podcasts",
     "body": "Episodes from your RSS feeds now play in CuttleFeed, with the screen off and while you do something else. Skip, change the speed or pause from the app or Android's own controls. Each episode carries on where you stopped."
   },

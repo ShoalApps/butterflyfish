@@ -6,6 +6,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -74,6 +77,10 @@ internal object Podcast {
     var speed by mutableFloatStateOf(1f); private set
     /** The article on screen: it has the controls itself, so the bar steps aside. */
     var onScreen by mutableStateOf<String?>(null)
+    /** When the sleep timer stops it, on the clock that runs while the phone is awake, as it is while something plays. */
+    var stopsAt by mutableStateOf<Long?>(null); private set
+    private val clock = Handler(Looper.getMainLooper())
+    private val stop = Runnable { controller?.pause() }
     private var controller: MediaController? = null
     private var connecting = false
 
@@ -87,6 +94,8 @@ internal object Podcast {
         playing = player.playWhenReady && !ended && !failed
         loading = playing && player.playbackState == Player.STATE_BUFFERING
         speed = player.playbackParameters.speed
+        // Once it's stopped for another reason, the timer has nothing left to do.
+        if (!playing) sleep(null)
         tick()
     }
 
@@ -156,6 +165,13 @@ internal object Podcast {
     fun skip(by: Long) { controller?.let { seek((it.currentPosition + by).coerceIn(0, length.takeIf { ms -> ms > 0 } ?: Long.MAX_VALUE)) } }
     fun speed(context: Context, times: Float) { PodcastPlaces(context).speed = times; controller?.setPlaybackSpeed(times) }
 
+    /** Pauses after this many minutes, or not at all. */
+    fun sleep(minutes: Int?) {
+        clock.removeCallbacks(stop)
+        stopsAt = minutes?.let { SystemClock.uptimeMillis() + it * 60_000L }
+        stopsAt?.let { clock.postAtTime(stop, it) }
+    }
+
     private fun save(places: PodcastPlaces) {
         tick()
         val now = key ?: return
@@ -170,6 +186,7 @@ internal object Podcast {
     }
 
     private fun forget() {
+        sleep(null)
         controller = null; key = null; playing = false; loading = false; failed = false; position = 0; length = 0; speed = 1f
     }
 }
@@ -225,6 +242,7 @@ internal fun EpisodePlayer(article: RssArticle, feedTitle: String, picture: Stri
     Ticking()
     var scrubbing by remember { mutableStateOf<Float?>(null) }
     var speeds by remember { mutableStateOf(false) }
+    var timers by remember { mutableStateOf(false) }
     val length = Podcast.length
     val at = scrubbing?.let { (it * length).toLong() } ?: Podcast.position
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
@@ -245,6 +263,9 @@ internal fun EpisodePlayer(article: RssArticle, feedTitle: String, picture: Stri
                 FilledIconButton(onClick = Podcast::toggle, modifier = Modifier.padding(horizontal = 8.dp).size(56.dp)) { PlayIcon() }
                 IconButton(onClick = { Podcast.skip(30_000) }) { Icon(Icons.Rounded.Forward30, "Forward 30 seconds") }
                 androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                IconButton(onClick = { Podcast.close(context) }) { Icon(Icons.Rounded.Close, "Close") }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.foundation.layout.Box {
                     val label = AppLanguage.text("Speed")
                     TextButton(onClick = { speeds = true }, modifier = Modifier.semantics { contentDescription = label + " " + times(Podcast.speed) }) { Text(times(Podcast.speed), localise = false) }
@@ -254,7 +275,14 @@ internal fun EpisodePlayer(article: RssArticle, feedTitle: String, picture: Stri
                         }
                     }
                 }
-                IconButton(onClick = { Podcast.close(context) }) { Icon(Icons.Rounded.Close, "Close") }
+                if (Podcast.playing) androidx.compose.foundation.layout.Box {
+                    val left = Podcast.stopsAt?.let { ((it - SystemClock.uptimeMillis()).coerceAtLeast(1) + 59_999) / 60_000 }
+                    TextButton(onClick = { timers = true }) { Text(if (left == null) "Sleep timer" else "Stops in $left min") }
+                    DropdownMenu(expanded = timers, onDismissRequest = { timers = false }) {
+                        listOf(15, 30, 45, 60).forEach { m -> DropdownMenuItem(text = { Text("$m minutes") }, onClick = { Podcast.sleep(m); timers = false }) }
+                        if (left != null) DropdownMenuItem(text = { Text("Turn off the timer") }, onClick = { Podcast.sleep(null); timers = false })
+                    }
+                }
             }
             if (Podcast.failed) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Couldn't play this episode.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
