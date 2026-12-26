@@ -49,6 +49,22 @@ data class RssState(
     fun unread(feed: String? = null) = articles.count { (feed == null || it.feed == feed) && it.key !in read }
     fun article(key: String) = articles.firstOrNull { it.key == key }
     fun feed(url: String) = feeds.firstOrNull { it.url == url }
+
+    /** Articles with every one of these words in the title, the opening lines, the author or the feed's name, newest first. */
+    fun search(typed: String): List<RssArticle> {
+        val words = plain(typed).split(' ').filter { it.isNotBlank() }
+        if (words.isEmpty()) return emptyList()
+        val names = feeds.associate { it.url to it.title }
+        return articles.filter { a ->
+            val text = plain(listOfNotNull(a.title, a.summary, a.author, names[a.feed]).joinToString("\n"))
+            words.all { it in text }
+        }
+    }
+
+    /** Without capitals and accents, so "cafe" finds "Café". */
+    private fun plain(text: String) = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD).replace(MARKS, "").lowercase(java.util.Locale.ROOT)
+
+    private companion object { val MARKS = Regex("\\p{Mn}+") }
 }
 
 /** Why a feed couldn't be added, in words for people. */

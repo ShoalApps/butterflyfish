@@ -625,12 +625,14 @@ fun SearchScreen(nav: Nav, onBack: () -> Unit, initial: String? = null, vm: Sear
     val online by Graph.offline.online.collectAsState()
     val lemmy by Graph.store.lemmy.collectAsState()
     // Without a Bluesky account posts can't be searched, so with Lemmy its communities come first.
-    var tab by remember { mutableStateOf(if (!signedIn && lemmy != null) 2 else 0) }
-    if (tab == 2 && lemmy == null) tab = 0
+    val rss by Graph.rss.state.collectAsState()
+    LaunchedEffect(Unit) { Graph.rss.load() }
+    var tab by remember { mutableStateOf(if (signedIn) 0 else if (lemmy != null) 2 else if (rss.feeds.isNotEmpty()) 3 else 0) }
+    if (tab == 2 && lemmy == null || tab == 3 && rss.loaded && rss.feeds.isEmpty()) tab = 0
     val listState = if (tab == 0) postListState else peopleListState
     OnTabReselected("search") {
-        // The list of communities does this for itself.
-        if (tab != 2 && !listState.glideToTop() && vm.searched) {
+        // The lists of communities and articles do this for themselves.
+        if (tab < 2 && !listState.glideToTop() && vm.searched) {
             if (tab == 0) vm.refreshPosts() else vm.refreshPeople()
         }
     }
@@ -673,10 +675,12 @@ fun SearchScreen(nav: Nav, onBack: () -> Unit, initial: String? = null, vm: Sear
                         )
                     },
                 )
-                if (vm.searched && !vm.typing) PrimaryTabRow(selectedTabIndex = tab) {
-                    Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Posts") })
-                    Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("People") })
-                    if (lemmy != null) Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Communities") })
+                if (vm.searched && !vm.typing) {
+                    val tabs = listOfNotNull(0 to "Posts", 1 to "People", (2 to "Communities").takeIf { lemmy != null }, (3 to "Articles").takeIf { rss.feeds.isNotEmpty() })
+                    val at = tabs.indexOfFirst { it.first == tab }.coerceAtLeast(0)
+                    val each = @Composable { tabs.forEach { (n, label) -> Tab(selected = tab == n, onClick = { tab = n }, text = { Text(label, maxLines = 1) }) } }
+                    // Four don't fit beside each other on a narrow phone.
+                    if (tabs.size < 4) PrimaryTabRow(selectedTabIndex = at, tabs = each) else androidx.compose.material3.PrimaryScrollableTabRow(selectedTabIndex = at, edgePadding = 0.dp, tabs = each)
                 }
             }
         },
@@ -692,6 +696,10 @@ fun SearchScreen(nav: Nav, onBack: () -> Unit, initial: String? = null, vm: Sear
         val account = lemmy
         if (tab == 2 && account != null) {
             if (vm.searched) LemmyCommunityResults(vm.submittedQuery, account, nav, Modifier.padding(top = pad.calculateTopPadding()))
+            return@Scaffold
+        }
+        if (tab == 3) {
+            if (vm.searched) RssResults(vm.submittedQuery, nav, Modifier.padding(top = pad.calculateTopPadding()))
             return@Scaffold
         }
         LazyColumn(Modifier.fillMaxSize().padding(top = pad.calculateTopPadding()).wrapContentWidth().widthIn(max = 680.dp), state = listState, contentPadding = PaddingValues(bottom = 96.dp)) {

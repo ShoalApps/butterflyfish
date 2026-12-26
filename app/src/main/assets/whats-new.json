@@ -1,5 +1,9 @@
 [
   {
+    "title": "Search your articles",
+    "body": "Search now looks through the articles from your RSS feeds too, by title, opening lines, author or website. It works offline."
+  },
+  {
     "title": "Sleep timer for podcasts",
     "body": "Have an episode stop by itself after 15, 30, 45 or 60 minutes. The timer is under the episode's controls."
   },

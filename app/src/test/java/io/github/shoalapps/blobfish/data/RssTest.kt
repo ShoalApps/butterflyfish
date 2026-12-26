@@ -168,4 +168,16 @@ class RssTest {
         assertEquals("<?xml version='1.0' encoding='ISO-8859-1'?>é", RssStore.decode("<?xml version='1.0' encoding='ISO-8859-1'?>é".toByteArray(Charsets.ISO_8859_1), null))
         assertEquals("é", RssStore.decode("é".toByteArray(), null))
     }
+
+    @Test fun searchWantsEveryWordWhereverItIs() {
+        val feeds = listOf(RssFeed("https://a.example/feed", "Le Monde"), RssFeed("https://b.example/feed", "Kitchen"))
+        val cafe = RssArticle("https://a.example/feed", "1", "Un Café à Paris", author = "Zoë")
+        val soup = RssArticle("https://b.example/feed", "2", "Soup", summary = "Better than any cafe")
+        val state = RssState(feeds, listOf(cafe, soup))
+        assertEquals(listOf(cafe, soup), state.search("  CAFE "))
+        assertEquals(listOf(cafe), state.search("zoe monde café"))
+        assertEquals(listOf(soup), state.search("kitchen soup"))
+        assertEquals(emptyList<RssArticle>(), state.search("soup paris"))
+        assertEquals(emptyList<RssArticle>(), state.search("  "))
+    }
 }
