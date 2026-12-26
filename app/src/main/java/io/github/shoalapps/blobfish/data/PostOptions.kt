@@ -103,14 +103,24 @@ object PostRecords {
         }
     }
 
-    /** Pictures or a video, a quote, or a quote with either. */
-    fun embed(images: List<Atp.Attachment>, quote: Ref?, video: VideoAttachment? = null): JsonObject? {
+    /** Pictures, a video or a link's preview (only one of them, in that order), a quote, or a quote with one of them. */
+    fun embed(images: List<Atp.Attachment>, quote: Ref?, video: VideoAttachment? = null, link: LinkAttachment? = null): JsonObject? {
         val media = if (video != null) buildJsonObject {
             put("\$type", "app.bsky.embed.video")
             put("video", video.blob)
             if (video.alt.isNotBlank()) put("alt", video.alt)
             if (video.width > 0 && video.height > 0) putJsonObject("aspectRatio") { put("width", video.width); put("height", video.height) }
-        } else if (images.isEmpty()) null else buildJsonObject {
+        } else if (images.isEmpty()) link?.let {
+            buildJsonObject {
+                put("\$type", "app.bsky.embed.external")
+                putJsonObject("external") {
+                    put("uri", it.uri)
+                    put("title", it.title)
+                    put("description", it.description)
+                    if (it.thumb != null) put("thumb", it.thumb)
+                }
+            }
+        } else buildJsonObject {
             put("\$type", "app.bsky.embed.images")
             putJsonArray("images") {
                 images.forEach { a ->

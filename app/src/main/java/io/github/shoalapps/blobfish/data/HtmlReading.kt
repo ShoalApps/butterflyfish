@@ -107,7 +107,7 @@ object HtmlReading {
     fun firstPicture(blocks: List<ReadingBlock>): String? = blocks.firstNotNullOfOrNull { (it as? ReadingBlock.Picture)?.url }
 
     /** The tag's closing ">", ignoring any inside quoted attributes. */
-    private fun tagEnd(html: String, from: Int): Int {
+    internal fun tagEnd(html: String, from: Int): Int {
         var quoted: Char? = null
         for (i in from until html.length) {
             val c = html[i]

@@ -598,7 +598,7 @@ private fun Images(post: Post, modifier: Modifier) {
 }
 
 @Composable
-private fun LinkCardView(card: io.github.shoalapps.blobfish.data.LinkCard, modifier: Modifier) {
+internal fun LinkCardView(card: io.github.shoalapps.blobfish.data.LinkCard, modifier: Modifier) {
     val context = LocalContext.current
     Surface(
         shape = RoundedCornerShape(16.dp),

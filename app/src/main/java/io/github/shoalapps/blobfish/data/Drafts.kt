@@ -90,13 +90,17 @@ data class Draft(val text: String = "", val replyTo: String? = null, val picture
     /** Chosen for this post; empty follows the app's language. */
     val langs: List<String> = emptyList(),
     /** Instead of pictures: Bluesky takes one or the other. */
-    val video: DraftVideo? = null) {
+    val video: DraftVideo? = null,
+    /** The preview of a link, shown when there are no pictures or video. */
+    val card: DraftCard? = null,
+    /** The link whose preview was taken off, so it doesn't come back. */
+    val noCardFor: String? = null) {
     init {
         require(replyTarget?.parent == null || replyTarget.parent.uri == replyTo)
     }
 
-    /** Settings alone aren't worth keeping, but words, pictures, a video or a quote are. */
-    val hasContent get() = text.isNotBlank() || pictures.isNotEmpty() || video != null || quote != null
+    /** Settings alone aren't worth keeping, but words, pictures, a video, a link or a quote are. */
+    val hasContent get() = text.isNotBlank() || pictures.isNotEmpty() || video != null || card != null || quote != null
 }
 
 data class SavedDraft(val draft: Draft, val savedAt: Long)

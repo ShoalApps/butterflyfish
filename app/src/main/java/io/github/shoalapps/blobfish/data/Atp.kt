@@ -754,7 +754,7 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
     data class Attachment(val blob: JsonObject, val alt: String, val width: Int, val height: Int)
 
     suspend fun post(text: String, replyTo: Post? = null, images: List<Attachment> = emptyList(),
-        quote: Ref? = null, langs: List<String> = emptyList(), gate: PostGate? = null, video: VideoAttachment? = null): String {
+        quote: Ref? = null, langs: List<String> = emptyList(), gate: PostGate? = null, video: VideoAttachment? = null, link: LinkAttachment? = null): String {
         check(replyTo?.replyDisabled != true) { "Replies are restricted on this post" }
         val facets = facetsOf(text)
         return createPost(buildJsonObject {
@@ -763,7 +763,7 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
             put("createdAt", now())
             if (facets.isNotEmpty()) put("facets", JsonArray(facets))
             if (langs.isNotEmpty()) put("langs", JsonArray(langs.map { JsonPrimitive(it) }))
-            PostRecords.embed(images, quote, video)?.let { put("embed", it) }
+            PostRecords.embed(images, quote, video, link)?.let { put("embed", it) }
             if (replyTo != null) {
                 val root = replyTo.replyRoot ?: Ref(replyTo.uri, replyTo.cid)
                 putJsonObject("reply") {

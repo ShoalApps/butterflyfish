@@ -75,6 +75,7 @@ object Graph {
         }.build()
     }
     val rss by lazy { io.github.shoalapps.blobfish.data.RssStore(java.io.File(app.filesDir, "rss"), fetch = io.github.shoalapps.blobfish.data.RssStore.fetcher(webHttp)) }
+    val links by lazy { io.github.shoalapps.blobfish.data.LinkPreviews(webHttp) }
     val lemmy by lazy { io.github.shoalapps.blobfish.data.Lemmy(webHttp) }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
