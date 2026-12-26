@@ -166,10 +166,11 @@ private fun routeTo(link: BlueskyLink): String = when (link) {
     is BlueskyLink.Search -> "search?q=${Uri.encode(link.query)}"
 }
 
-private fun NavHostController.goTab(route: String) = navigate(route) {
+/** [afresh] shows the tab itself, rather than whatever was open on it, such as a post or a chat. */
+private fun NavHostController.goTab(route: String, afresh: Boolean = false) = navigate(route) {
     popUpTo(graph.findStartDestination().id) { saveState = true }
     launchSingleTop = true
-    restoreState = true
+    restoreState = !afresh
 }
 
 @Composable
@@ -381,7 +382,7 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
                     composable("engagement/{kind}/{uri}") { e -> io.github.shoalapps.blobfish.ui.EngagementScreen(e.arguments?.getString("kind").orEmpty(), Uri.decode(e.arguments?.getString("uri").orEmpty()), nav, onBack = { navController.popBackStack() }) }
                     composable("editprofile") { io.github.shoalapps.blobfish.ui.EditProfileScreen(onBack = { navController.popBackStack() }) }
                 }
-                LaunchedEffect(pendingRoute) { pendingRoute?.let { to -> if (tabs.any { it.route == to }) navController.goTab(to) else navController.navigate(to); pendingRoute = null } }
+                LaunchedEffect(pendingRoute) { pendingRoute?.let { to -> if (tabs.any { it.route == to }) navController.goTab(to, afresh = true) else navController.navigate(to); pendingRoute = null } }
             }
         }
         UpdatePrompt(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = if (!wide && isTab) 72.dp else 16.dp))

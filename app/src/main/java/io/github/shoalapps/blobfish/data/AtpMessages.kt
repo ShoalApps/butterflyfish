@@ -159,11 +159,16 @@ suspend fun Atp.chatMessages(id: String, cursor: String?): Pair<Page<ChatMessage
         (o["relatedProfiles"] as? JsonArray).orEmpty().mapNotNull { it.obj?.let(::parseAuthor) }
 }
 
-suspend fun Atp.sendMessage(id: String, text: String): ChatMessage? {
+/** With a [post], that goes along under the words, which may then be left out. */
+suspend fun Atp.sendMessage(id: String, text: String, post: Post? = null): ChatMessage? {
     val facets = facetsOf(text)
     return Chats.message(chatCall("POST", "sendMessage", body = buildJsonObject {
         put("convoId", id)
-        putJsonObject("message") { put("text", text); if (facets.isNotEmpty()) put("facets", JsonArray(facets)) }
+        putJsonObject("message") {
+            put("text", text)
+            if (facets.isNotEmpty()) put("facets", JsonArray(facets))
+            if (post != null) putJsonObject("embed") { put("\$type", "app.bsky.embed.record"); put("record", subject(post)) }
+        }
     }), parser)
 }
 

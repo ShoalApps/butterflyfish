@@ -71,6 +71,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.MailOutline
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.LaunchedEffect
@@ -715,6 +716,8 @@ private fun PostMenu(post: Post) {
     var reporting by remember(post.uri, owner) { mutableStateOf(false) }
     if (blocking && owner != null) BlockDialog(post.author, owner) { blocking = false }
     if (reporting && owner != null) ReportDialog(post.author, post, owner) { reporting = false }
+    var messaging by remember(post.uri, owner) { mutableStateOf(false) }
+    if (messaging) SendPost(post) { messaging = false }
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, "More", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -722,6 +725,12 @@ private fun PostMenu(post: Post) {
             if (canDelete) DropdownMenuItem(
                 text = { Text("Delete post") },
                 onClick = { open = false; confirming = true },
+            )
+            // Shown to everyone signed in: where the sign-in doesn't cover messages, the dialog says what to do.
+            if (signedIn && !io.github.shoalapps.blobfish.data.TwitterParse.isTwitter(post.uri)) DropdownMenuItem(
+                text = { Text("Send in a message") },
+                leadingIcon = { Icon(Icons.Rounded.MailOutline, null) },
+                onClick = { open = false; messaging = true },
             )
             PostMenuActions(post) { open = false }
             DropdownMenuItem(
