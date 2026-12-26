@@ -34,6 +34,8 @@ data class RssFeed(
     val problem: Boolean = false,
     /** Whether the phone tells you about new articles (Alerts.kt). */
     val notify: Boolean = false,
+    /** Whether its articles are fetched whole from the website when you open them. */
+    val whole: Boolean = false,
 )
 
 data class RssState(
@@ -157,6 +159,7 @@ class RssStore(private val dir: File, private val now: () -> Long = System::curr
         s.copy(feeds = s.feeds.map { if (it.url == url) it.copy(title = title.trim().ifBlank { it.title }, folder = folder.trim()) else it })
     }
 
+    suspend fun setWhole(url: String, on: Boolean) = update { s -> s.copy(feeds = s.feeds.map { if (it.url == url) it.copy(whole = on) else it }) }
     suspend fun setNotify(url: String, on: Boolean) = update { s -> s.copy(feeds = s.feeds.map { if (it.url == url) it.copy(notify = on) else it }) }
 
     suspend fun setRead(keys: Collection<String>, read: Boolean) {
@@ -213,7 +216,7 @@ class RssStore(private val dir: File, private val now: () -> Long = System::curr
         val checked = answers.associate { it.first.url to it.first }
         update(news.keys) { s ->
             // You may have renamed or removed a feed while this was going on: only take what the server said.
-            val feeds = s.feeds.map { f -> checked[f.url]?.copy(title = f.title, folder = f.folder, notify = f.notify) ?: f }
+            val feeds = s.feeds.map { f -> checked[f.url]?.copy(title = f.title, folder = f.folder, notify = f.notify, whole = f.whole) ?: f }
             val still = feeds.mapTo(HashSet()) { it.url }
             val merged = news.filterKeys { it in still }.flatMap { (url, new) -> merge(s.articles.filter { it.feed == url }, new, s.starred) }
             val before = s.articles.mapTo(HashSet()) { it.key }

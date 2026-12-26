@@ -513,6 +513,16 @@ def one_home():
     tap("The first article")
     see("Words inside the")
     shot("article")
+    tap("Show the whole article")
+    see("Paragraph five of the story")
+    if on_screen("The menu, which"):
+        fail("the website's menu is in the article")
+    tap("Always show whole articles from Pretend News", scroll=True)
+    see("Stop always showing whole articles", scroll=True)
+    shot("whole-article")
+    adb("input keyevent KEYCODE_BACK")
+    tap("The first article")
+    see("Paragraph five of the story")
 
 
 def lemmy_extras():

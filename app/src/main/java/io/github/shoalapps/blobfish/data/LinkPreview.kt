@@ -109,7 +109,7 @@ object LinkPreview {
     private fun tidy(text: String, most: Int) = text.replace(Regex("\\s+"), " ").trim().let { if (it.length <= most) it else it.take(most - 1).trimEnd() + "…" }
 }
 
-/** Fetches link previews straight from the websites, with no service in between. */
+/** Fetches link previews and whole articles straight from the websites, with no service in between. */
 class LinkPreviews(http: OkHttpClient) {
     private val http = http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()
 
@@ -123,18 +123,30 @@ class LinkPreviews(http: OkHttpClient) {
                 }
                 if (found != null) return@withContext found
             }
-            http.newCall(Request.Builder().url(LinkPreview.secure(link)).header("Accept", "text/html, application/xhtml+xml;q=0.9").build()).execute().use { r ->
-                val type = r.body!!.contentType()
-                if (!r.isSuccessful || type != null && "html" !in type.subtype) return@use null
-                // What a page says about itself comes early, so a long one needn't be read to its end.
-                val source = r.body!!.source()
-                source.request(MAX_PAGE)
-                val bytes = source.buffer.readByteArray(minOf(source.buffer.size, MAX_PAGE))
-                LinkPreview.read(LinkPreview.decode(bytes, type?.charset()), r.request.url.toString(), link)
-            }
+            // What a page says about itself comes early, so a long one needn't be read to its end.
+            page(link, MAX_PAGE)?.let { (html, address) -> LinkPreview.read(html, address, link) }
         } catch (e: CancellationException) { throw e
         } catch (_: Exception) { null }
     }
+
+    /** The article that [link] leads to, or null when its website can't be reached or has none we can find. */
+    suspend fun article(link: String): List<ReadingBlock>? = withContext(Dispatchers.IO) {
+        try {
+            page(link, MAX_ARTICLE)?.let { (html, address) -> WholeArticle.find(html)?.let { HtmlReading.parse(it, address) } }
+        } catch (e: CancellationException) { throw e
+        } catch (_: Exception) { null }
+    }
+
+    /** At most the first [most] bytes of a web page, and the address it was found at in the end. */
+    private fun page(link: String, most: Long): Pair<String, String>? =
+        http.newCall(Request.Builder().url(LinkPreview.secure(link)).header("Accept", "text/html, application/xhtml+xml;q=0.9").build()).execute().use { r ->
+            val type = r.body!!.contentType()
+            if (!r.isSuccessful || type != null && "html" !in type.subtype) return@use null
+            val source = r.body!!.source()
+            source.request(most)
+            val bytes = source.buffer.readByteArray(minOf(source.buffer.size, most))
+            LinkPreview.decode(bytes, type?.charset()) to r.request.url.toString()
+        }
 
     /** Saves the picture at [address] in [file]. False when it can't be had. */
     suspend fun picture(address: String, file: File): Boolean = withContext(Dispatchers.IO) {
@@ -152,6 +164,7 @@ class LinkPreviews(http: OkHttpClient) {
 
     private companion object {
         const val MAX_PAGE = 1_500_000L
+        const val MAX_ARTICLE = 4_000_000L
         const val MAX_PICTURE = 12_000_000L
     }
 }
