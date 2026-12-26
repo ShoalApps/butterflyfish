@@ -25,6 +25,18 @@ class DraftsTest {
         assertArrayEquals(byteArrayOf(1, 2, 3), file(picture).readBytes())
     }
 
+    @Test fun keepsAVideoAndDeletesItsCopyOnceTakenOff() {
+        val drafts = store()
+        val uri = drafts.copy("account", null) { ByteArrayInputStream(byteArrayOf(4, 5)) }
+        val draft = Draft(video = DraftVideo(uri, "video/mp4", 16, 9, 1000, "A fish"))
+        drafts.save("account", draft)
+        assertEquals(draft, store().load("account", null))
+        val copy = File(java.net.URI(uri))
+        assertArrayEquals(byteArrayOf(4, 5), copy.readBytes())
+        drafts.save("account", draft.copy(text = "Words", video = null))
+        assertFalse(copy.exists())
+    }
+
     @Test fun savedParentRebuildsTheComposerAndKeepsTheThreadReferences() {
         val parent = DraftParent("at://did:parent/app.bsky.feed.post/one", "did:parent",
             "fish.example", "Little fish", "Original 🐟\npost")

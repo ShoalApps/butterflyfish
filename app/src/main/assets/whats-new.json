@@ -1,5 +1,9 @@
 [
   {
+    "title": "Post videos",
+    "body": "Add a video of up to 10 minutes to a Bluesky post, with alt text. Large ones are made smaller on your phone first, so they upload faster."
+  },
+  {
     "title": "Send posts to friends",
     "body": "A post's menu now has Send in a message: pick a chat or search for someone, and add a few words if you like."
   },
