@@ -276,7 +276,7 @@ def video():
         time.sleep(2)
     tap("Play")
     time.sleep(1)
-    adb("input swipe 540 900 540 1700 200")
+    until("A post with a video", lambda: adb("input swipe 540 900 540 1700 200"))
     see("A post with a video")
     tap("Play video")
     time.sleep(5)
