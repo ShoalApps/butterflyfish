@@ -1,557 +1,557 @@
 {
   "sv": {
-    "translated": 378,
-    "total": 822,
+    "translated": 479,
+    "total": 1130,
     "automatic": true
   },
   "ka": {
     "translated": 29,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "lt": {
-    "translated": 363,
-    "total": 822,
+    "translated": 362,
+    "total": 1130,
     "automatic": true
   },
   "ca": {
-    "translated": 370,
-    "total": 822,
+    "translated": 369,
+    "total": 1130,
     "automatic": true
   },
   "zh-TW": {
-    "translated": 355,
-    "total": 822,
+    "translated": 354,
+    "total": 1130,
     "automatic": true
   },
   "pt": {
-    "translated": 383,
-    "total": 822,
+    "translated": 483,
+    "total": 1130,
     "automatic": true
   },
   "jv": {
     "translated": 7,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "pa-PK": {
     "translated": 10,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "as": {
     "translated": 7,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "fi": {
-    "translated": 372,
-    "total": 822,
+    "translated": 371,
+    "total": 1130,
     "automatic": true
   },
   "so": {
     "translated": 25,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "ga": {
-    "translated": 371,
-    "total": 822,
+    "translated": 367,
+    "total": 1130,
     "automatic": true
   },
   "tzm": {
     "translated": 18,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "tt": {
     "translated": 8,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "es": {
-    "translated": 379,
-    "total": 822,
+    "translated": 479,
+    "total": 1130,
     "automatic": true
   },
   "sc": {
     "translated": 29,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "ia": {
     "translated": 13,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "sl": {
-    "translated": 379,
-    "total": 822,
+    "translated": 378,
+    "total": 1130,
     "automatic": true
   },
   "ckb": {
     "translated": 27,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "sw": {
-    "translated": 332,
-    "total": 822,
+    "translated": 310,
+    "total": 1130,
     "automatic": true
   },
   "cnr": {
     "translated": 1,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "ky": {
-    "translated": 344,
-    "total": 822,
+    "translated": 331,
+    "total": 1130,
     "automatic": true
   },
   "de": {
-    "translated": 389,
-    "total": 822,
+    "translated": 489,
+    "total": 1130,
     "automatic": true
   },
   "bn": {
-    "translated": 335,
-    "total": 822,
+    "translated": 333,
+    "total": 1130,
     "automatic": true
   },
   "da": {
-    "translated": 380,
-    "total": 822,
+    "translated": 379,
+    "total": 1130,
     "automatic": true
   },
   "hy": {
     "translated": 28,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "ja": {
-    "translated": 371,
-    "total": 822,
+    "translated": 472,
+    "total": 1130,
     "automatic": true
   },
   "pt-BR": {
-    "translated": 355,
-    "total": 822,
+    "translated": 455,
+    "total": 1130,
     "automatic": true
   },
   "uz-Latn": {
     "translated": 22,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "hu": {
-    "translated": 359,
-    "total": 822,
+    "translated": 358,
+    "total": 1130,
     "automatic": true
   },
   "nb-NO": {
     "translated": 28,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "ast": {
     "translated": 22,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "af": {
     "translated": 14,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "uk": {
-    "translated": 360,
-    "total": 822,
+    "translated": 359,
+    "total": 1130,
     "automatic": true
   },
   "kab": {
     "translated": 26,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "mr": {
     "translated": 25,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "kmr": {
     "translated": 23,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "sk": {
-    "translated": 373,
-    "total": 822,
+    "translated": 372,
+    "total": 1130,
     "automatic": true
   },
   "und": {
     "translated": 16,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "ur": {
-    "translated": 311,
-    "total": 822,
+    "translated": 310,
+    "total": 1130,
     "automatic": true
   },
   "nl-BE": {
     "translated": 24,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "ht": {
     "translated": 1,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "pa": {
     "translated": 29,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "oc": {
     "translated": 7,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "th": {
-    "translated": 344,
-    "total": 822,
+    "translated": 343,
+    "total": 1130,
     "automatic": true
   },
   "la": {
     "translated": 17,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "kn": {
     "translated": 4,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "hi": {
-    "translated": 357,
-    "total": 822,
+    "translated": 355,
+    "total": 1130,
     "automatic": true
   },
   "ber": {
     "translated": 14,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "fa": {
-    "translated": 358,
-    "total": 822,
+    "translated": 350,
+    "total": 1130,
     "automatic": true
   },
   "nb": {
-    "translated": 378,
-    "total": 822,
+    "translated": 377,
+    "total": 1130,
     "automatic": true
   },
   "ryu": {
     "translated": 28,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "eo": {
-    "translated": 346,
-    "total": 822,
+    "translated": 342,
+    "total": 1130,
     "automatic": true
   },
   "ro": {
-    "translated": 376,
-    "total": 822,
+    "translated": 375,
+    "total": 1130,
     "automatic": true
   },
   "eu": {
-    "translated": 381,
-    "total": 822,
+    "translated": 379,
+    "total": 1130,
     "automatic": true
   },
   "zh-CN": {
-    "translated": 360,
-    "total": 822,
+    "translated": 358,
+    "total": 1130,
     "automatic": true
   },
   "gl": {
-    "translated": 353,
-    "total": 822,
+    "translated": 352,
+    "total": 1130,
     "automatic": true
   },
   "ru": {
-    "translated": 356,
-    "total": 822,
+    "translated": 457,
+    "total": 1130,
     "automatic": true
   },
   "pt-PT": {
     "translated": 29,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "tr": {
-    "translated": 378,
-    "total": 822,
+    "translated": 470,
+    "total": 1130,
     "automatic": true
   },
   "ml": {
     "translated": 26,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "el": {
-    "translated": 357,
-    "total": 822,
+    "translated": 356,
+    "total": 1130,
     "automatic": true
   },
   "et": {
-    "translated": 382,
-    "total": 822,
+    "translated": 381,
+    "total": 1130,
     "automatic": true
   },
   "ace": {
     "translated": 4,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "si": {
     "translated": 4,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "be": {
     "translated": 29,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "ar": {
-    "translated": 341,
-    "total": 822,
+    "translated": 338,
+    "total": 1130,
     "automatic": true
   },
   "bn-IN": {
     "translated": 19,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "fil": {
     "translated": 13,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "ko": {
-    "translated": 380,
-    "total": 822,
+    "translated": 479,
+    "total": 1130,
     "automatic": true
   },
   "ar-LY": {
     "translated": 28,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "mn": {
     "translated": 4,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "pl": {
-    "translated": 377,
-    "total": 822,
+    "translated": 478,
+    "total": 1130,
     "automatic": true
   },
   "ne": {
     "translated": 22,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "dum": {
     "translated": 4,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "mk": {
     "translated": 24,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "or": {
     "translated": 28,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "it": {
-    "translated": 376,
-    "total": 822,
+    "translated": 476,
+    "total": 1130,
     "automatic": true
   },
   "tl": {
-    "translated": 337,
-    "total": 822,
+    "translated": 336,
+    "total": 1130,
     "automatic": true
   },
   "ms": {
-    "translated": 367,
-    "total": 822,
+    "translated": 365,
+    "total": 1130,
     "automatic": true
   },
   "lv": {
-    "translated": 381,
-    "total": 822,
+    "translated": 380,
+    "total": 1130,
     "automatic": true
   },
   "ku": {
     "translated": 23,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "nn": {
     "translated": 10,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "sq": {
-    "translated": 373,
-    "total": 822,
+    "translated": 372,
+    "total": 1130,
     "automatic": true
   },
   "az": {
-    "translated": 328,
-    "total": 822,
+    "translated": 327,
+    "total": 1130,
     "automatic": true
   },
   "zh": {
-    "translated": 360,
-    "total": 822,
+    "translated": 358,
+    "total": 1130,
     "automatic": true
   },
   "ta": {
     "translated": 28,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "bar": {
     "translated": 4,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "id": {
-    "translated": 381,
-    "total": 822,
+    "translated": 380,
+    "total": 1130,
     "automatic": true
   },
   "sr": {
     "translated": 29,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "vi": {
-    "translated": 354,
-    "total": 822,
+    "translated": 353,
+    "total": 1130,
     "automatic": true
   },
   "te": {
     "translated": 17,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "my": {
     "translated": 4,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "br": {
     "translated": 12,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "bg": {
-    "translated": 345,
-    "total": 822,
+    "translated": 344,
+    "total": 1130,
     "automatic": true
   },
   "fr": {
-    "translated": 390,
-    "total": 822,
+    "translated": 490,
+    "total": 1130,
     "automatic": true
   },
   "bn-BD": {
     "translated": 27,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "gu": {
     "translated": 7,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "he": {
-    "translated": 335,
-    "total": 822,
+    "translated": 329,
+    "total": 1130,
     "automatic": true
   },
   "nl": {
-    "translated": 383,
-    "total": 822,
+    "translated": 483,
+    "total": 1130,
     "automatic": true
   },
   "is": {
     "translated": 29,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "nap": {
     "translated": 4,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "cs": {
-    "translated": 379,
-    "total": 822,
+    "translated": 378,
+    "total": 1130,
     "automatic": true
   },
   "hr": {
     "translated": 29,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "lmo": {
     "translated": 4,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "nqo": {
     "translated": 27,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "bs": {
     "translated": 29,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "tok": {
     "translated": 7,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "zh-HK": {
     "translated": 28,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "ti": {
     "translated": 14,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   },
   "sat": {
     "translated": 27,
-    "total": 822,
+    "total": 1130,
     "automatic": false
   }
 }

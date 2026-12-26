@@ -1,5 +1,9 @@
 [
   {
+    "title": "Better translations",
+    "body": "The words on buttons, tabs and notifications are rewritten in Spanish, French, German, Italian, Portuguese, Dutch, Polish, Russian, Turkish, Japanese, Korean and Swedish, and translations that made no sense are gone from every language."
+  },
+  {
     "title": "Whole articles",
     "body": "When a feed only gives the opening lines, Show the whole article gets the rest from the website and lays it out like any other article, without menus or pop-ups. You can have it happen for every article of a feed."
   },

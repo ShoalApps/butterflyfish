@@ -1,14 +1,14 @@
 {
   "All": "Alles",
-  "App language": "App taal",
-  "Appearance": "Uiterlijk",
-  "Auto": "Auto",
+  "App language": "App-taal",
+  "Appearance": "Weergave",
+  "Auto": "Automatisch",
   "Cancel": "Annuleren",
   "Close": "Sluiten",
   "Dark": "Donker",
   "Description": "Beschrijving",
   "Donate": "Doneren",
-  "Download": "Download",
+  "Download": "Downloaden",
   "Feed": "Feed",
   "Light": "Licht",
   "List": "Lijst",
@@ -21,6 +21,6 @@
   "Share": "Delen",
   "Theme": "Thema",
   "Undo": "Ongedaan maken",
-  "Unmute": "Geluid aanzetten",
+  "Unmute": "Dempen opheffen",
   "Updates": "Updates"
 }
