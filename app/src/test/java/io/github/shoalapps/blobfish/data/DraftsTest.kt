@@ -405,4 +405,17 @@ class DraftsTest {
         file.writeText("""{"text":"Look at this","id":"${draft.id}","quote":{"uri":"at://one","cid":"","authorHandle":"a"}}""")
         assertThrows(Exception::class.java) { store().load("a", null, draft.id) }
     }
+
+    @Test fun picturesOfEveryPostInAThreadAreKept() {
+        val drafts = store()
+        val (first, second) = List(2) { drafts.copyPicture("a", null) { "x".byteInputStream() } }
+        val thread = Draft("One", pictures = listOf(first)).addPart().copy(text = "Two", pictures = listOf(second))
+        drafts.save("a", thread)
+        assertEquals(thread, drafts.load("a", null))
+        drafts.save("a", thread.edit(0))
+        assertTrue(file(first).exists() && file(second).exists())
+        drafts.save("a", thread.edit(0).remove(1))
+        assertTrue(file(first).exists())
+        assertFalse(file(second).exists())
+    }
 }
