@@ -527,6 +527,65 @@ def one_home():
     see("Paragraph five of the story")
 
 
+def podcast():
+    """Plays an episode with the screen off, then stops the app and carries on from the same place."""
+    def state():
+        """What Android's own media controls show for the app: whether it plays, and where it is."""
+        part = adb("dumpsys media_session").split(f"package={PKG}", 1)
+        found = re.search(r"state=PlaybackState \{state=(?:\w+\()?(\d+)\)?, position=(\d+)", part[1]) if len(part) > 1 else None
+        return (int(found[1]), int(found[2])) if found else (0, 0)
+    adb(f"am force-stop {PKG}")
+    launch()
+    tap("RSS")
+    tap("All articles")
+    tap("The first article")
+    tap("Listen to this episode")
+    see("Pause", exact=True, seconds=60)
+    asked("the episode", lambda m, p, b: p == "/episode.wav")
+    see("Forward 30 seconds", exact=True)
+    shot("podcast")
+    tap("Forward 30 seconds")
+    tap("Back")
+    # The bar above the tabs, with the episode's name.
+    see("Pause", exact=True)
+    shot("podcast-bar")
+    try:
+        adb("input keyevent KEYCODE_HOME")
+        adb("svc power stayon false; input keyevent KEYCODE_SLEEP")
+        time.sleep(15)
+        if awake():
+            fail("the screen didn't go off")
+        playing, _ = state()
+        if playing != 3:
+            print(adb("dumpsys media_session")[:3000], flush=True)
+            fail(f"the episode stopped with the screen off (state {playing})")
+        print("ok: it plays with the screen off", flush=True)
+    finally:
+        adb("svc power stayon true")
+        adb("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
+        time.sleep(2)
+    adb("input keyevent KEYCODE_MEDIA_PAUSE")
+    launch()
+    see("Play", exact=True)
+    print("ok: paused from outside the app", flush=True)
+    adb(f"am force-stop {PKG}")
+    launch()
+    tap("RSS")
+    tap("All articles")
+    tap("The first article")
+    see("Carry on from")
+    shot("podcast-carry-on")
+    tap("Carry on from", exact=False)
+    see("Pause", exact=True)
+    time.sleep(3)
+    _, at = state()
+    if at < 30_000:
+        fail(f"it started again at {at} ms")
+    print(f"ok: it carried on at {at} ms", flush=True)
+    tap("Close", exact=True)
+    see("Carry on from")
+
+
 def lemmy_extras():
     adb(f"am force-stop {PKG}")
     launch()
@@ -677,6 +736,7 @@ def main():
                                ("Writing a thread", thread, False),
                                ("Messages", messages, False),
                                ("RSS", rss, False), ("Lemmy", lemmy, False), ("Everything on one Home", one_home, False),
+                               ("A podcast", podcast, False),
                                ("Lemmy in Notifications and Search", lemmy_extras, False),
                                ("Writing on Lemmy", lemmy_write, False),
                                ("Two Lemmy accounts", lemmy_accounts, False),

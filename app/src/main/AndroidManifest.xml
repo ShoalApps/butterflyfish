@@ -5,6 +5,10 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- New Bluesky notifications, only if you turn them on in Settings. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Podcasts go on playing with the screen off. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Installing updates downloaded from the project's GitHub releases; Android always asks first. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
@@ -99,6 +103,12 @@
                 <data android:scheme="io.github.shoalapps" android:path="/oauth/blobfish" />
             </intent-filter>
         </activity>
+        <!-- Podcasts. Only this app may start it; Android's own controls don't need to. -->
+        <service android:name=".PodcastService" android:exported="false" android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
         <!-- Home-screen widget. -->
         <receiver android:name=".widget.BlobfishWidgetReceiver" android:exported="false" android:label="CuttleFeed">
             <intent-filter>

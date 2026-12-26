@@ -4,12 +4,15 @@ and read. Nothing leaves the computer it runs on, and there are no real accounts
 """
 import base64
 import hashlib
+import io
 import json
+import math
 import os
 import ssl
 import struct
 import threading
 import time
+import wave
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -96,9 +99,24 @@ PAGE = """<!doctype html><html><head><title>Not this one</title><meta property="
 <meta property="og:description" content="What the page is about"><meta property="og:image" content="/picture.png"></head><body></body></html>"""
 
 
+def episode(seconds=120, rate=8000):
+    """A quiet hum, long enough to stop halfway."""
+    out = io.BytesIO()
+    with wave.open(out, "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(rate)
+        f.writeframes(b"".join(struct.pack("<h", int(800 * math.sin(n * 2 * math.pi * 220 / rate))) for n in range(rate)) * seconds)
+    return out.getvalue()
+
+
+EPISODE = episode()
+
+
 def feed(base):
+    sound = f'<enclosure url="{base}/episode.wav" type="audio/wav" length="{len(EPISODE)}"/>'
     items = "".join(f"""<item><guid>{a}</guid><title>{a}</title><link>{base}/story</link><pubDate>{time.strftime('%a, %d %b %Y %H:%M:%S GMT', time.gmtime())}</pubDate>
-<description>&lt;p&gt;Words inside the &lt;b&gt;article&lt;/b&gt;&lt;/p&gt;</description></item>""" for a in ARTICLES)
+<description>&lt;p&gt;Words inside the &lt;b&gt;article&lt;/b&gt;&lt;/p&gt;</description>{sound if a == ARTICLES[0] else ""}</item>""" for a in ARTICLES)
     return f"""<?xml version="1.0" encoding="utf-8"?><rss version="2.0"><channel><title>Pretend News</title><link>https://example.com/</link>{items}</channel></rss>"""
 
 
@@ -181,6 +199,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.answer(feed(base), kind="application/rss+xml")
         if path == "/story":
             return self.answer(STORY, kind="text/html; charset=utf-8")
+        if path == "/episode.wav":
+            return self.answer(EPISODE, kind="audio/wav")
         if path == "/page":
             return self.answer(PAGE, kind="text/html; charset=utf-8")
         if path == "/picture.png":
