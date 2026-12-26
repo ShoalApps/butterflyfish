@@ -135,7 +135,10 @@ class Handler(BaseHTTPRequestHandler):
     do_PUT = do_POST
 
     def body(self):
-        raw = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+        raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.path.endswith("uploadBlob"):
+            return {"type": self.headers.get("Content-Type"), "size": len(raw), "start": raw[:12]}
+        raw = raw.decode()
         if "json" in self.headers.get("Content-Type", ""):
             return json.loads(raw or "{}")
         return {k: v[0] for k, v in parse_qs(raw).items()}
@@ -220,6 +223,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.answer({"error": "AuthMissing", "message": "Authentication Required"}, 401)
         if name == "app.bsky.notification.updateSeen" and body["seenAt"] > NOW:
             notices_seen.append(body["seenAt"])
+        if name == "com.atproto.server.getServiceAuth":
+            # Keeps the video here rather than sending the app on to Bluesky's real video service.
+            return self.answer({"error": "MethodNotImplemented", "message": "Method Not Implemented"}, 501)
+        if name == "com.atproto.repo.uploadBlob":
+            return self.answer({"blob": {"$type": "blob", "ref": {"$link": "bafyvideo"}, "mimeType": body["type"], "size": body["size"]}})
         if name.startswith("chat.bsky.convo."):
             return self.messages(name.rsplit(".", 1)[1], body)
         return self.answer({

@@ -661,7 +661,9 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
     }
 
     /** Uploads an image to your PDS; returns the blob reference a record can point to. */
-    suspend fun uploadBlob(bytes: ByteArray, mime: String, retried: Boolean = false): JsonObject = withContext(Dispatchers.IO) {
+    suspend fun uploadBlob(bytes: ByteArray, mime: String): JsonObject = uploadBlob(bytes.toRequestBody(mime.toMediaType()), "Couldn't upload the picture")
+
+    internal suspend fun uploadBlob(body: okhttp3.RequestBody, problem: String, retried: Boolean = false): JsonObject = withContext(Dispatchers.IO) {
         val s = requireSession()
         val url = "${s.pds}/xrpc/com.atproto.repo.uploadBlob"
         // Signed in through Bluesky's page, uploads need the same DPoP proof as every other request.
@@ -670,20 +672,20 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
                 header("Authorization", "DPoP ${s.access}")
                 header("DPoP", BskyOAuth.proof("POST", url, BskyOAuth.nonceFor(url), s.access))
             } else header("Authorization", "Bearer ${s.access}")
-        }.post(bytes.toRequestBody(mime.toMediaType())).build()
+        }.post(body).build()
         http.newCall(req).execute().use { resp ->
             val obj = runCatching { json.parseToJsonElement(resp.body!!.string()) as JsonObject }.getOrDefault(JsonObject(emptyMap()))
             if (s.oauth) BskyOAuth.remember(url, resp)
             val challenge = resp.header("WWW-Authenticate").orEmpty()
-            if (!retried && resp.code == 401 && challenge.contains("use_dpop_nonce")) return@withContext uploadBlob(bytes, mime, retried = true)
+            if (!retried && resp.code == 401 && challenge.contains("use_dpop_nonce")) return@withContext uploadBlob(body, problem, retried = true)
             val expired = (resp.code == 401 && (challenge.contains("invalid_token") || obj.str("error") == "invalid_token")) ||
                 (resp.code == 400 && obj.str("error") == "ExpiredToken")
             if (!retried && expired) {
                 refreshSession(s)
-                return@withContext uploadBlob(bytes, mime, retried = true)
+                return@withContext uploadBlob(body, problem, retried = true)
             }
-            if (!resp.isSuccessful) throw AtpException(resp.code, obj.str("message") ?: "Couldn't upload the picture")
-            obj["blob"].obj ?: throw AtpException(500, "Couldn't upload the picture")
+            if (!resp.isSuccessful) throw AtpException(resp.code, obj.str("message") ?: problem)
+            obj["blob"].obj ?: throw AtpException(500, problem)
         }
     }
 
@@ -752,7 +754,7 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
     data class Attachment(val blob: JsonObject, val alt: String, val width: Int, val height: Int)
 
     suspend fun post(text: String, replyTo: Post? = null, images: List<Attachment> = emptyList(),
-        quote: Ref? = null, langs: List<String> = emptyList(), gate: PostGate? = null): String {
+        quote: Ref? = null, langs: List<String> = emptyList(), gate: PostGate? = null, video: VideoAttachment? = null): String {
         check(replyTo?.replyDisabled != true) { "Replies are restricted on this post" }
         val facets = facetsOf(text)
         return createPost(buildJsonObject {
@@ -761,7 +763,7 @@ class Atp(private val http: OkHttpClient, private val store: Store) {
             put("createdAt", now())
             if (facets.isNotEmpty()) put("facets", JsonArray(facets))
             if (langs.isNotEmpty()) put("langs", JsonArray(langs.map { JsonPrimitive(it) }))
-            PostRecords.embed(images, quote)?.let { put("embed", it) }
+            PostRecords.embed(images, quote, video)?.let { put("embed", it) }
             if (replyTo != null) {
                 val root = replyTo.replyRoot ?: Ref(replyTo.uri, replyTo.cid)
                 putJsonObject("reply") {

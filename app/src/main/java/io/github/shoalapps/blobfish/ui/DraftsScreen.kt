@@ -91,7 +91,7 @@ private fun AccountDrafts(owner: String?, nav: Nav, onBack: () -> Unit) {
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
                         Text((if (draft.replyTo == null) "New post" else "Reply") + " · " +
-                            draft.pictures.size + (if (draft.pictures.size == 1) " picture" else " pictures"),
+                            (if (draft.video != null) "1 video" else draft.pictures.size.toString() + (if (draft.pictures.size == 1) " picture" else " pictures")),
                             style = MaterialTheme.typography.bodySmall)
                         TextButton(enabled = !opening && !composing, onClick = { discard(draft) }) { Text("Delete draft") }
                     }

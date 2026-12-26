@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.MailOutline
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwitchAccount
@@ -1415,6 +1416,8 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
     }
     val text = draft.value.text
     val pictures = draft.value.pictures
+    val video = draft.value.video
+    var videoStep by remember { mutableStateOf<VideoStep?>(null) }
     val quote = draft.value.quote
     val gate = draft.value.gate
     // The draft holds the words; this adds the cursor, which choosing someone to mention needs.
@@ -1479,6 +1482,25 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
             }
         }
     }
+    val pickVideo = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        busy = true
+        scope.launch {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                runCatching {
+                    val about = readVideo(context, uri)
+                    val copy = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        Graph.drafts.copy(owner ?: "bluesky|signed-out", draft.value.replyTo, draft.value.id) {
+                            context.contentResolver.openInputStream(uri) ?: error("Couldn't open this video")
+                        }
+                    }
+                    draft.value = draft.value.copy(video = about.copy(uri = copy), pictures = emptyList())
+                    draft.save()
+                }.onFailure { toast(context, (it as? IllegalArgumentException)?.message ?: "Couldn't save this video. Please try again.") }
+                busy = false
+            }
+        }
+    }
     val limit = io.github.shoalapps.blobfish.data.BlueskyText.post.graphemes
     val count = io.github.shoalapps.blobfish.data.graphemeCount(text)
     val validText = io.github.shoalapps.blobfish.data.BlueskyText.post.accepts(text)
@@ -1525,9 +1547,13 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
                                     val (blob, w, h) = uploadImage(context, android.net.Uri.parse(uri), 2000)
                                     io.github.shoalapps.blobfish.data.Atp.Attachment(blob, alt, w, h)
                                 }
+                                val sentVideo = video?.let { v ->
+                                    check(Graph.offline.available()) { "Connect to the internet to post a video. Your draft is still saved." }
+                                    sendVideo(context, v) { step -> videoStep = step }
+                                }
                                 check(Graph.offline.owner() == owner) { "Your account changed. Reopen this draft to post it." }
                                 Graph.atp.post(text.trim(), target, images,
-                                    quote = quote?.let { io.github.shoalapps.blobfish.data.Ref(it.uri, it.cid) }, langs = langs, gate = gate)
+                                    quote = quote?.let { io.github.shoalapps.blobfish.data.Ref(it.uri, it.cid) }, langs = langs, gate = gate, video = sentVideo)
                             }
                                 .onSuccess { uri ->
                                     if (draft.value.langs.isNotEmpty()) Graph.store.updateSettings {
@@ -1539,6 +1565,7 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
                                 }
                                 .onFailure { postError = friendly(it) }
                             busy = false
+                            videoStep = null
                         }
                     },
                     modifier = Modifier.padding(start = 12.dp),
@@ -1558,6 +1585,8 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
                 Text("Replies are restricted on this post. Your draft is still saved.", color = MaterialTheme.colorScheme.error)
             }
             postError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
+            videoStep?.let { VideoProgress(it) }
+            video?.let { v -> ComposerVideo(v, enabled = !busy, onDescribe = { altFor = -1 }) { draft.value = draft.value.copy(video = null); save() } }
             if (pictures.isNotEmpty()) {
                 Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     pictures.forEachIndexed { i, (uri, alt) ->
@@ -1576,8 +1605,11 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
             }
             quote?.let { ComposerQuote(it, enabled = !busy) { draft.value = draft.value.copy(quote = null); save() } }
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(enabled = !busy && draft.error == null && pictures.size < 4, onClick = { pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                IconButton(enabled = !busy && draft.error == null && pictures.size < 4 && video == null, onClick = { pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
                     Icon(Icons.Rounded.Image, "Add pictures", tint = MaterialTheme.colorScheme.primary)
+                }
+                IconButton(enabled = !busy && draft.error == null && pictures.isEmpty() && video == null, onClick = { pickVideo.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.VideoOnly)) }) {
+                    Icon(Icons.Rounded.Videocam, "Add a video", tint = MaterialTheme.colorScheme.primary)
                 }
                 if (pictures.isNotEmpty()) Text("${pictures.size}/4", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // Only the start of a conversation can say who may join it.
@@ -1607,13 +1639,13 @@ private fun DraftComposer(owner: String?, replyTo: Post?, nav: Nav, draftId: Str
                     onDismissRequest = { save(); altFor = null },
                     title = { Text("Alt text") },
                     text = { OutlinedTextField(
-                        pictures.getOrNull(i)?.alt.orEmpty(),
+                        if (i < 0) video?.alt.orEmpty() else pictures.getOrNull(i)?.alt.orEmpty(),
                         { description ->
-                            if (description.length <= 2000) draft.value = draft.value.copy(pictures = pictures.mapIndexed { index, picture ->
+                            if (description.length <= 2000) draft.value = if (i < 0) draft.value.copy(video = draft.value.video?.copy(alt = description)) else draft.value.copy(pictures = pictures.mapIndexed { index, picture ->
                                 if (index == i) picture.copy(alt = description) else picture
                             })
                         },
-                        placeholder = { Text("Describe the picture for people who can't see it") },
+                        placeholder = { Text(if (i < 0) "Describe the video for people who can't see it" else "Describe the picture for people who can't see it") },
                         minLines = 3, modifier = Modifier.fillMaxWidth(),
                     ) },
                     confirmButton = { TextButton(onClick = { if (save()) altFor = null }) { Text("Done") } },

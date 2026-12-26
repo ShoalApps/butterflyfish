@@ -23,6 +23,10 @@ import java.util.UUID
 @Serializable
 data class DraftPicture(val uri: String, val alt: String = "")
 
+/** A video for the post, copied like the pictures. Its size is as it's shown, already turned upright. */
+@Serializable
+data class DraftVideo(val uri: String, val mime: String, val width: Int, val height: Int, val ms: Long, val alt: String = "")
+
 /** Strong references for the parent and the thread root, which may be different posts. */
 @Serializable
 data class DraftReply(val cid: String, val rootUri: String? = null, val rootCid: String? = null,
@@ -84,13 +88,15 @@ data class Draft(val text: String = "", val replyTo: String? = null, val picture
     val replyTarget: DraftReply? = null, val id: String = LEGACY_DRAFT_ID,
     val quote: DraftQuote? = null, val gate: PostGate = PostGate(),
     /** Chosen for this post; empty follows the app's language. */
-    val langs: List<String> = emptyList()) {
+    val langs: List<String> = emptyList(),
+    /** Instead of pictures: Bluesky takes one or the other. */
+    val video: DraftVideo? = null) {
     init {
         require(replyTarget?.parent == null || replyTarget.parent.uri == replyTo)
     }
 
-    /** Settings alone aren't worth keeping, but words, pictures or a quote are. */
-    val hasContent get() = text.isNotBlank() || pictures.isNotEmpty() || quote != null
+    /** Settings alone aren't worth keeping, but words, pictures, a video or a quote are. */
+    val hasContent get() = text.isNotBlank() || pictures.isNotEmpty() || video != null || quote != null
 }
 
 data class SavedDraft(val draft: Draft, val savedAt: Long)
@@ -131,12 +137,15 @@ class Drafts(private val directory: File, private val now: () -> Long = System::
     /** Copy even persistable content URIs, so removing the original cannot break a draft. */
     // Not synchronized: a slow picture mustn't hold up saving, which happens on the main thread.
     // Each copy gets its own new file, so nothing else can touch it.
-    fun copyPicture(owner: String, replyTo: String?, id: String = LEGACY_DRAFT_ID, open: () -> InputStream): DraftPicture {
+    fun copyPicture(owner: String, replyTo: String?, id: String = LEGACY_DRAFT_ID, open: () -> InputStream): DraftPicture = DraftPicture(copy(owner, replyTo, id, open))
+
+    /** Also for videos. Returns the copy's address. */
+    fun copy(owner: String, replyTo: String?, id: String = LEGACY_DRAFT_ID, open: () -> InputStream): String {
         val folder = folder(owner, replyTo, id).apply { mkdirs() }
         val file = File(folder, UUID.randomUUID().toString() + ".image")
         try {
             open().use { input -> FileOutputStream(file).use { out -> input.copyTo(out); out.fd.sync() } }
-            return DraftPicture(file.toURI().toString())
+            return file.toURI().toString()
         } catch (e: Exception) { file.delete(); throw e }
     }
 
@@ -156,7 +165,8 @@ class Drafts(private val directory: File, private val now: () -> Long = System::
         } finally { temporary.delete() }
         revision.value += 1
         // Only remove old attachments after the replacement has reached disk.
-        previous?.pictures?.filter { old -> draft.pictures.none { it.uri == old.uri } }?.forEach { deletePicture(folder, it) }
+        previous?.pictures?.filter { old -> draft.pictures.none { it.uri == old.uri } }?.forEach { deleteCopy(folder, it.uri) }
+        previous?.video?.takeIf { it.uri != draft.video?.uri }?.let { deleteCopy(folder, it.uri) }
     }
 
     @Synchronized fun discard(owner: String, replyTo: String?, id: String = LEGACY_DRAFT_ID) {
@@ -169,8 +179,8 @@ class Drafts(private val directory: File, private val now: () -> Long = System::
         revision.value += 1
     }
 
-    private fun deletePicture(folder: File, picture: DraftPicture) {
-        val file = runCatching { File(java.net.URI(picture.uri)) }.getOrNull() ?: return
+    private fun deleteCopy(folder: File, uri: String) {
+        val file = runCatching { File(java.net.URI(uri)) }.getOrNull() ?: return
         if (file.canonicalFile.parentFile == folder.canonicalFile && file.name.endsWith(".image")) file.delete()
     }
 }

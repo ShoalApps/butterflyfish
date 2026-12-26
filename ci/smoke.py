@@ -349,6 +349,29 @@ def videos():
     see("Feeds")
 
 
+def post_video():
+    """Picks a video that has to be redone on the phone, and posts it."""
+    adb(f"am force-stop {PKG}")
+    sh("adb", "push", os.path.join(os.path.dirname(os.path.abspath(__file__)), "upload.webm"), "/sdcard/Movies/upload.webm", ok=True)
+    adb("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Movies/upload.webm")
+    adb("content call --uri content://media --method scan_volume --arg external_primary")
+    launch()
+    tap("New post")
+    tap("Add a video")
+    tap("Video taken on", exact=False)
+    # Android's own picker may want a second button, depending on its version.
+    time.sleep(2)
+    button = next((n for n in nodes() if n[0] in ("Add", "Done")), None)
+    if button:
+        adb(f"input tap {button[1]} {button[2]}")
+    see("+ALT")
+    shot("video-to-post")
+    tap("Post", exact=True)
+    asked("the video", lambda m, p, b: p.endswith("uploadBlob") and b["type"] == "video/mp4" and b["start"][4:8] == b"ftyp", seconds=120)
+    asked("the post with it", lambda m, p, b: p.endswith("Record") and b.get("collection") == "app.bsky.feed.post" and b["record"]["embed"]["video"]["ref"]["$link"] == "bafyvideo"
+          and b["record"]["embed"]["aspectRatio"] == {"width": 640, "height": 360})
+
+
 def messages():
     adb(f"am force-stop {PKG}")
     launch()
@@ -579,7 +602,8 @@ def main():
     # The first two start afresh; the rest carry on from there. One that fails doesn't stop the others.
     for name, walk, afresh in (("Bluesky with an app password", app_password, True), ("Bluesky's own sign-in page", own_page, True),
                                ("Video", video, False), ("Clearing notifications", notifications_clear, False),
-                               ("Swiping through videos", videos, False), ("Messages", messages, False),
+                               ("Swiping through videos", videos, False), ("Posting a video", post_video, False),
+                               ("Messages", messages, False),
                                ("RSS", rss, False), ("Lemmy", lemmy, False), ("Everything on one Home", one_home, False),
                                ("Lemmy in Notifications and Search", lemmy_extras, False),
                                ("Writing on Lemmy", lemmy_write, False),
