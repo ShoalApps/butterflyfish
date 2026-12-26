@@ -344,16 +344,20 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit, shared: io.github.shoala
                 modifier = Modifier.weight(1f),
                 contentWindowInsets = WindowInsets(0),
                 bottomBar = {
-                    if (!wide && isTab) {
-                        // On pitch black, the bar joins the screen and the system's own bar below it.
-                        ShortNavigationBar(containerColor = if (MaterialTheme.colorScheme.surface == androidx.compose.ui.graphics.Color.Black) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer) {
-                            tabs.forEach { t ->
-                                ShortNavigationBarItem(
-                                    selected = route == t.route,
-                                    onClick = { tapTab(t) },
-                                    icon = { TabIcon(t, route == t.route, unread(t)) },
-                                    label = { TabLabel(t, unread(t)) },
-                                )
+                    Column {
+                        // Whatever is lowest leaves room for the system's own bar.
+                        io.github.shoalapps.blobfish.ui.PodcastBar(if (!wide && isTab) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars)) { navController.navigate("article/${Uri.encode(it)}") }
+                        if (!wide && isTab) {
+                            // On pitch black, the bar joins the screen and the system's own bar below it.
+                            ShortNavigationBar(containerColor = if (MaterialTheme.colorScheme.surface == androidx.compose.ui.graphics.Color.Black) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer) {
+                                tabs.forEach { t ->
+                                    ShortNavigationBarItem(
+                                        selected = route == t.route,
+                                        onClick = { tapTab(t) },
+                                        icon = { TabIcon(t, route == t.route, unread(t)) },
+                                        label = { TabLabel(t, unread(t)) },
+                                    )
+                                }
                             }
                         }
                     }
@@ -405,7 +409,7 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit, shared: io.github.shoala
                 LaunchedEffect(pendingRoute) { pendingRoute?.let { to -> if (tabs.any { it.route == to }) navController.goTab(to, afresh = true) else navController.navigate(to); pendingRoute = null } }
             }
         }
-        UpdatePrompt(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = if (!wide && isTab) 72.dp else 16.dp))
+        UpdatePrompt(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = (if (!wide && isTab) 72.dp else 16.dp) + if (io.github.shoalapps.blobfish.ui.Podcast.key != null) 56.dp else 0.dp))
     }
     if (composing) androidx.compose.runtime.key(sharing) { Composer(replyTo, nav, quote = quoting, shared = sharing) { composing = false; replyTo = null; quoting = null; sharing = null } }
 }

@@ -19,6 +19,7 @@ that take on your wallpaper's colours.
 - Unread badge, grouped notifications and optional phone notifications, direct messages included, checked on Bluesky and Lemmy directly
 - Bluesky direct messages: send posts to friends, chats, requests, reactions, muting and leaving
 - RSS, Atom and JSON feeds: add any website, read articles in a clean reader, whole even when the feed only gives the opening lines, star them, get phone notifications from the feeds you choose, and import or export your list (OPML)
+- Podcasts from those feeds, with the screen off too, at the speed you like, carrying on where you stopped
 - Lemmy: browse communities on any server without an account, or sign in to post, vote, save, subscribe and reply, with as many accounts as you like. Replies to you show in Notifications, and Search finds communities
 - One Home for all of it, newest first, or one source at a time
 - Videos to swipe through full screen, from Bluesky's video feed or the people you follow

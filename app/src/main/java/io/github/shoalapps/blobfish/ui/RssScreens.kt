@@ -267,7 +267,10 @@ fun ArticleScreen(key: String, nav: Nav, onBack: () -> Unit, onNext: (String) ->
             val title = MaterialTheme.typography.headlineMedium
             Text(article.title, localise = false, style = title.copy(fontSize = title.fontSize * scale, lineHeight = title.lineHeight * scale), fontWeight = FontWeight.Bold)
             Text(listOfNotNull(article.author, readableDate(article.at)).joinToString(" · "), localise = false, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
-            article.audio?.let { sound -> FilledTonalButton(onClick = { openLink(context, sound) }, modifier = Modifier.padding(bottom = 16.dp)) { Text("Listen to this episode") } }
+            article.audio?.let { sound ->
+                val feed = state.feed(article.feed)
+                EpisodePlayer(article, feed?.title.orEmpty(), article.picture ?: feed?.picture, keep = { state.articles.mapTo(HashSet()) { it.key } }) { openLink(context, sound) }
+            }
             val body = whole ?: blocks
             if (getting && blocks != null) Row(Modifier.padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
