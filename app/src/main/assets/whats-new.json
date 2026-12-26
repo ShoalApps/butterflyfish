@@ -4,6 +4,10 @@
     "body": "A post's menu now has Send in a message: pick a chat or search for someone, and add a few words if you like."
   },
   {
+    "title": "Notifications open where they should",
+    "body": "Tapping a phone notification or the widget now always shows Notifications, instead of a chat or post you'd left open there."
+  },
+  {
     "title": "Message notifications",
     "body": "Bluesky messages now show up on your phone too, with the same Notify me on this phone setting. Muted chats and requests stay quiet."
   },

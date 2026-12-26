@@ -363,6 +363,7 @@ def messages():
     asked("sent the message", lambda m, p, b: p.endswith("convo.sendMessage") and b["message"]["text"] == "Hello back")
     see("Hello back")
     shot("messages")
+    # Opens Notifications itself, not the chat left open there.
     launch("blobfish://notifications")
     tap("Home")
     see("Hello from the pretend server")
