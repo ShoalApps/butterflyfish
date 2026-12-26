@@ -129,6 +129,7 @@ private fun TabLabel(t: Tab, unread: Int) {
 class MainActivity : ComponentActivity() {
     override fun attachBaseContext(base: android.content.Context) { super.attachBaseContext(io.github.shoalapps.blobfish.AppLanguage.wrap(base)) }
     private val link = mutableStateOf<Uri?>(null)
+    private val shared = mutableStateOf<io.github.shoalapps.blobfish.ui.Shared?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -136,12 +137,15 @@ class MainActivity : ComponentActivity() {
         DataMover.offerUninstall(this)
         enableEdgeToEdge()
         link.value = intent?.data
+        // Not again when Android rebuilds the screen or it's reopened from Recents: that post has been started.
+        if (savedInstanceState == null && (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0)
+            shared.value = io.github.shoalapps.blobfish.ui.Shared.from(this, intent)
         Graph.checkForUpdate()
         setContent {
             val settings by Graph.store.settings.collectAsState()
             SocialTheme(settings) {
                 WhatsNew.Host()
-                Root(link.value) { link.value = null }
+                Root(link.value, { link.value = null }, shared.value) { shared.value = null }
                 io.github.shoalapps.blobfish.ui.BreakReminder(settings.breakReminderMinutes, onCloseApp = ::finish)
             }
         }
@@ -155,6 +159,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         link.value = intent.data
+        io.github.shoalapps.blobfish.ui.Shared.from(this, intent)?.let { shared.value = it }
     }
 }
 
@@ -174,7 +179,7 @@ private fun NavHostController.goTab(route: String, afresh: Boolean = false) = na
 }
 
 @Composable
-private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
+private fun Root(link: Uri?, onLinkHandled: () -> Unit, shared: io.github.shoalapps.blobfish.ui.Shared?, onSharedHandled: () -> Unit) {
     val navController = rememberNavController()
     // Somewhere to go once CuttleFeed's own screens are showing (they aren't while on your X account).
     var pendingRoute by remember { mutableStateOf<String?>(null) }
@@ -184,6 +189,7 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
     var composing by remember { mutableStateOf(false) }
     var replyTo by remember { mutableStateOf<Post?>(null) }
     var quoting by remember { mutableStateOf<Post?>(null) }
+    var sharing by remember { mutableStateOf<io.github.shoalapps.blobfish.ui.Shared?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val nav = remember {
         Nav(
@@ -273,6 +279,20 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
             pendingRoute = routeTo(it)
         }
         onLinkHandled()
+    }
+    // Something shared from another app starts a new post. One already being written stays as a draft.
+    LaunchedEffect(shared) {
+        if (shared == null) return@LaunchedEffect
+        if (Graph.store.settings.value.service == "x") Graph.store.updateSettings { it.copy(service = "bluesky") }
+        when {
+            shared.empty -> io.github.shoalapps.blobfish.ui.toast(context, "CuttleFeed can't post that")
+            Graph.store.session.value == null -> {
+                io.github.shoalapps.blobfish.ui.toast(context, "Sign in to Bluesky first, then share it again")
+                pendingRoute = "signin"
+            }
+            else -> { replyTo = null; quoting = null; sharing = shared; composing = true }
+        }
+        onSharedHandled()
     }
     val settings by Graph.store.settings.collectAsState()
     LaunchedEffect(Unit) {
@@ -387,7 +407,7 @@ private fun Root(link: Uri?, onLinkHandled: () -> Unit) {
         }
         UpdatePrompt(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = if (!wide && isTab) 72.dp else 16.dp))
     }
-    if (composing) Composer(replyTo, nav, quote = quoting) { composing = false; replyTo = null; quoting = null }
+    if (composing) androidx.compose.runtime.key(sharing) { Composer(replyTo, nav, quote = quoting, shared = sharing) { composing = false; replyTo = null; quoting = null; sharing = null } }
 }
 
 @Composable

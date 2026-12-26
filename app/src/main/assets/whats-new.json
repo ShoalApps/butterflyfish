@@ -1,5 +1,13 @@
 [
   {
+    "title": "Share into CuttleFeed",
+    "body": "CuttleFeed is now in Android's share menu. Send it a link, some words, up to four pictures or a video from any app, and a new Bluesky post starts with it."
+  },
+  {
+    "title": "Link previews",
+    "body": "Links in your posts now get a card with the page's title and picture. Take it off with the cross, or delete the link's text and keep the card."
+  },
+  {
     "title": "Post videos",
     "body": "Add a video of up to 10 minutes to a Bluesky post, with alt text. Large ones are made smaller on your phone first, so they upload faster."
   },

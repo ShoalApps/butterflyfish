@@ -372,6 +372,35 @@ def post_video():
           and b["record"]["embed"]["aspectRatio"] == {"width": 640, "height": 360})
 
 
+def share():
+    """Shares a link and a picture into the app, as other apps do."""
+    adb(f"am force-stop {PKG}")
+    page = "https://10.0.2.2:8443/page"
+    adb(f"am start -W -n {PKG}/.MainActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'Worth a read {page}'")
+    see("A page & its preview")
+    see("What the page is about")
+    shot("link-preview")
+    tap("Post", exact=True)
+    asked("the page's picture", lambda m, p, b: p.endswith("uploadBlob") and b["type"] == "image/jpeg")
+    asked("the post with a preview", lambda m, p, b: p.endswith("Record") and b.get("collection") == "app.bsky.feed.post" and b["record"]["text"] == f"Worth a read {page}"
+          and b["record"]["embed"]["external"] == {"uri": page, "title": "A page & its preview", "description": "What the page is about", "thumb": b["record"]["embed"]["external"].get("thumb")}
+          and b["record"]["embed"]["external"]["thumb"]["ref"])
+    with open("/tmp/shared.png", "wb") as f:
+        f.write(pretend_servers.picture())
+    sh("adb", "push", "/tmp/shared.png", "/sdcard/Pictures/shared.png", ok=True)
+    adb("content call --uri content://media --method scan_volume --arg external_primary")
+    found = adb("content query --uri content://media/external/images/media --projection _id:_display_name")
+    print(found)
+    number = re.search(r"_id=(\d+), _display_name=shared.png", found).group(1)
+    # As the shell user: Android doesn't let root hand out access to a picture.
+    adb(f"su shell am start -W -n {PKG}/.MainActivity -a android.intent.action.SEND -t image/png --grant-read-uri-permission --eu android.intent.extra.STREAM content://media/external/images/media/{number}")
+    see("+ALT")
+    see("1/4")
+    shot("shared-picture")
+    tap("Post", exact=True)
+    asked("the post with the picture", lambda m, p, b: p.endswith("Record") and b.get("collection") == "app.bsky.feed.post" and len(b["record"].get("embed", {}).get("images", [])) == 1)
+
+
 def messages():
     adb(f"am force-stop {PKG}")
     launch()
@@ -603,6 +632,7 @@ def main():
     for name, walk, afresh in (("Bluesky with an app password", app_password, True), ("Bluesky's own sign-in page", own_page, True),
                                ("Video", video, False), ("Clearing notifications", notifications_clear, False),
                                ("Swiping through videos", videos, False), ("Posting a video", post_video, False),
+                               ("Sharing into the app", share, False),
                                ("Messages", messages, False),
                                ("RSS", rss, False), ("Lemmy", lemmy, False), ("Everything on one Home", one_home, False),
                                ("Lemmy in Notifications and Search", lemmy_extras, False),

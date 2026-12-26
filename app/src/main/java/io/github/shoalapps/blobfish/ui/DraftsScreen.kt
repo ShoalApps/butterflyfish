@@ -85,6 +85,7 @@ private fun AccountDrafts(owner: String?, nav: Nav, onBack: () -> Unit) {
                         }
                     }.padding(16.dp)) {
                         Text(draft.text.ifBlank { "No text" }, localise = false)
+                        draft.card?.let { if (draft.pictures.isEmpty() && draft.video == null) Text(it.title, localise = false, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp)) }
                         draft.quote?.let {
                             Text("Quoting @${it.authorHandle}", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
                             if (it.text.isNotBlank()) Text(it.text, localise = false, style = MaterialTheme.typography.bodySmall, maxLines = 2,

@@ -7,8 +7,10 @@ import hashlib
 import json
 import os
 import ssl
+import struct
 import threading
 import time
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -78,6 +80,18 @@ def lemmy_post(vote=0):
 
 
 ARTICLES = ["The first article"]  # the test adds another later
+
+
+def picture(width=120, height=63):
+    """A plain blue PNG."""
+    def part(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    rows = (b"\0" + b"\x20\x60\xc0" * width) * height
+    return b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) + part(b"IDAT", zlib.compress(rows)) + part(b"IEND", b"")
+
+
+PAGE = """<!doctype html><html><head><title>Not this one</title><meta property="og:title" content="A page &amp; its preview">
+<meta property="og:description" content="What the page is about"><meta property="og:image" content="/picture.png"></head><body></body></html>"""
 
 
 def feed():
@@ -163,6 +177,10 @@ class Handler(BaseHTTPRequestHandler):
         seen.append((self.command, path, body))
         if path == "/feed.xml":
             return self.answer(feed(), kind="application/rss+xml")
+        if path == "/page":
+            return self.answer(PAGE, kind="text/html; charset=utf-8")
+        if path == "/picture.png":
+            return self.answer(picture(), kind="image/png")
         if path == "/clip.m3u8":
             return self.answer(PLAYLIST, kind="application/vnd.apple.mpegurl")
         if path == "/clip.ts":

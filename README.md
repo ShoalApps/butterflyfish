@@ -11,6 +11,7 @@ that take on your wallpaper's colours.
 - Unfinished posts stay as drafts, with their pictures, for each account and reply
 - Sign in with an app password for your timeline, notifications, likes, reposts, follows and posting
 - Post pictures and videos, with alt text. Large videos are made smaller on the phone first
+- Share links, pictures and videos into it from other apps. Links get a preview card
 - Save posts, quote them, choose who can reply, and see who liked, reposted or quoted a post
 - Find, preview, pin and reorder feeds; search with suggestions, trending topics and filters
 - Block, mute and report accounts, mute threads, and see followers you know
@@ -35,7 +36,7 @@ Every push to `main` builds a signed release. Install `CuttleFeed.apk` from the 
 
 ## Privacy
 
-No servers, analytics or ads. The app talks to Bluesky (and your own PDS when signed in), X (x.com) if you use the X tab, the websites whose feeds you add, the Lemmy server you choose, and, once a day,
+No servers, analytics or ads. The app talks to Bluesky (and your own PDS when signed in), X (x.com) if you use the X tab, the websites whose feeds you add, websites you link to while writing a post (for the preview), the Lemmy server you choose, and, once a day,
 asks GitHub whether there's a newer version. Your sessions, feeds and articles are stored only on your phone. Direct messages go between the app and Bluesky, through your own server, and aren't kept on the phone. Pictures in posts and articles come straight from wherever they're hosted.
 
 ## Licence
